@@ -151,17 +151,31 @@ public:
     uint16_t txFree(uint8_t s) const;
     uint16_t rxReceived(uint8_t s) const;
 
-    /// Sn_TX_WR, e.g. to drop data written but not yet sent (4.2)
+    // Buffer pointers (4.2). Observed on the W5500 (and done the same way in
+    // WIZnet's ioLibrary): a value written to Sn_TX_WR / Sn_RX_RD is not read
+    // back before the next SEND / RECV, reading returns the pointer of the
+    // last command. Several buffer accesses between two commands therefore
+    // keep the pointer in software: read it once, access with writeTxAt() /
+    // readRxAt(), write it once, then SEND / RECV.
+
     uint16_t txWritePointer(uint8_t s) const;
     void setTxWritePointer(uint8_t s, uint16_t wr) const;
+    uint16_t rxReadPointer(uint8_t s) const;
+    void setRxReadPointer(uint8_t s, uint16_t rd) const;
 
-    /// Copies data to the TX buffer at Sn_TX_WR and advances Sn_TX_WR. Does
-    /// not send: several writes can be combined, then Command::Send. The
-    /// caller checks txFree() before (the chip wraps the ring buffer itself).
+    /// Copies data to the TX buffer at offset ptr (the chip wraps the ring
+    /// buffer itself, 3.3). Does not touch Sn_TX_WR.
+    void writeTxAt(uint8_t s, uint16_t ptr, const uint8_t * data, uint16_t len) const;
+
+    /// Copies len bytes from the RX buffer at offset ptr. Does not touch Sn_RX_RD.
+    void readRxAt(uint8_t s, uint16_t ptr, uint8_t * buf, uint16_t len) const;
+
+    /// One access per command: writes data at Sn_TX_WR and advances it. The
+    /// caller checks txFree() before and issues Command::Send afterwards.
     void writeTx(uint8_t s, const uint8_t * data, uint16_t len) const;
 
-    /// Copies len bytes from the RX buffer at Sn_RX_RD and advances Sn_RX_RD.
-    /// buf == nullptr skips the bytes. Command::Recv releases them to the chip.
+    /// One access per command: reads len bytes at Sn_RX_RD and advances it.
+    /// buf == nullptr skips the bytes. Issue Command::Recv afterwards.
     void readRx(uint8_t s, uint8_t * buf, uint16_t len) const;
 
 private:

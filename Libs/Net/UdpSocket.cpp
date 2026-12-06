@@ -68,7 +68,9 @@ bool UdpSocket::receive(Datagram & dg)
     }
 
     uint8_t h[W5500::udpHeaderSize];
-    chip.readRx(socket, h, sizeof(h));
+    rxPtr = chip.rxReadPointer(socket);
+    chip.readRxAt(socket, rxPtr, h, sizeof(h));
+    rxPtr += W5500::udpHeaderSize;
     rxStarted = true;
 
     dg.remoteIp = Ip4(h[0], h[1], h[2], h[3]);
@@ -78,7 +80,7 @@ bool UdpSocket::receive(Datagram & dg)
     if(dg.length > received - W5500::udpHeaderSize)
     {
         // Inconsistent header: drop everything that is in the buffer.
-        chip.readRx(socket, nullptr, received - W5500::udpHeaderSize);
+        rxRemaining = received - W5500::udpHeaderSize;
         discard();
         return false;
     }
@@ -95,7 +97,11 @@ uint16_t UdpSocket::read(uint8_t * buf, uint16_t len)
     const uint16_t n = (len < rxRemaining) ? len : rxRemaining;
     if(n > 0)
     {
-        net.device().readRx(socket, buf, n);
+        if(buf != nullptr)
+        {
+            net.device().readRxAt(socket, rxPtr, buf, n);
+        }
+        rxPtr += n;
         rxRemaining -= n;
     }
     return n;
@@ -108,11 +114,9 @@ void UdpSocket::discard(void)
         return;
     }
     const W5500 & chip = net.device();
-    if(rxRemaining > 0)
-    {
-        chip.readRx(socket, nullptr, rxRemaining);
-        rxRemaining = 0;
-    }
+    rxPtr += rxRemaining;                       // skip the unread rest
+    rxRemaining = 0;
+    chip.setRxReadPointer(socket, rxPtr);
     chip.command(socket, W5500::Command::Recv);
     rxStarted = false;
 }
@@ -170,7 +174,7 @@ bool UdpSocket::write(const uint8_t * data, uint16_t len)
         txOverflow = true;
         return false;
     }
-    net.device().writeTx(socket, data, len);
+    net.device().writeTxAt(socket, static_cast<uint16_t>(txStart + txLength), data, len);
     txLength += len;
     return true;
 }
@@ -186,9 +190,9 @@ bool UdpSocket::endPacket(void)
     const W5500 & chip = net.device();
     if(txOverflow || txLength == 0)
     {
-        chip.setTxWritePointer(socket, txStart);      // drop what was written
-        return false;
+        return false;                           // Sn_TX_WR not advanced: nothing is sent
     }
+    chip.setTxWritePointer(socket, static_cast<uint16_t>(txStart + txLength));
     if(!chip.command(socket, W5500::Command::Send))
     {
         return false;

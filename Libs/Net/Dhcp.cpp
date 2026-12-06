@@ -26,6 +26,7 @@ constexpr uint16_t chaddrOffset = 28;
 constexpr uint16_t sfileSize = 64 + 128;       // sname + file
 constexpr uint8_t magicCookie[4] = { 99, 130, 83, 99 };
 constexpr uint16_t maxOptions = 312;           // RFC 2131 2: a client must accept 312 octets
+constexpr uint16_t minMessageSize = 300;       // RFC 1542 2.1: BOOTP messages are at least 300 octets
 
 constexpr uint8_t bootRequest = 1;
 constexpr uint8_t bootReply = 2;
@@ -275,6 +276,10 @@ bool Dhcp::send(uint8_t messageType)
     opt[n++] = optRebindingTime;
     opt[n++] = optEnd;
     udp.write(opt, n);
+    if(fixedSize + n < minMessageSize)
+    {
+        udp.write(zeros, minMessageSize - fixedSize - n);   // pad options (0 = pad)
+    }
 
     return udp.endPacket();
 }

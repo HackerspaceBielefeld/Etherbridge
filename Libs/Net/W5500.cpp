@@ -292,21 +292,47 @@ void W5500::setTxWritePointer(uint8_t s, uint16_t wr) const
     write16(socketBlock(s), Sn::TX_WR, wr);
 }
 
+uint16_t W5500::rxReadPointer(uint8_t s) const
+{
+    return read16(socketBlock(s), Sn::RX_RD);
+}
+
+void W5500::setRxReadPointer(uint8_t s, uint16_t rd) const
+{
+    write16(socketBlock(s), Sn::RX_RD, rd);
+}
+
+void W5500::writeTxAt(uint8_t s, uint16_t ptr, const uint8_t * data, uint16_t len) const
+{
+    if(len > 0)
+    {
+        write(txBlock(s), ptr, data, len);   // the offset wraps inside the socket buffer (3.3)
+    }
+}
+
+void W5500::readRxAt(uint8_t s, uint16_t ptr, uint8_t * buf, uint16_t len) const
+{
+    if(len > 0)
+    {
+        read(rxBlock(s), ptr, buf, len);
+    }
+}
+
 void W5500::writeTx(uint8_t s, const uint8_t * data, uint16_t len) const
 {
-    const uint16_t wr = read16(socketBlock(s), Sn::TX_WR);
-    write(txBlock(s), wr, data, len);        // the offset wraps inside the socket buffer (3.3)
-    write16(socketBlock(s), Sn::TX_WR, static_cast<uint16_t>(wr + len));
+    const uint16_t wr = txWritePointer(s);
+    writeTxAt(s, wr, data, len);
+    setTxWritePointer(s, static_cast<uint16_t>(wr + len));
 }
 
 void W5500::readRx(uint8_t s, uint8_t * buf, uint16_t len) const
 {
-    const uint16_t rd = read16(socketBlock(s), Sn::RX_RD);
+    const uint16_t rd = rxReadPointer(s);
     if(buf != nullptr)
     {
-        read(rxBlock(s), rd, buf, len);
+        readRxAt(s, rd, buf, len);
     }
-    write16(socketBlock(s), Sn::RX_RD, static_cast<uint16_t>(rd + len));
+    setRxReadPointer(s, static_cast<uint16_t>(rd + len));
 }
 
 } // namespace Net

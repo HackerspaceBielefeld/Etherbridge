@@ -75,11 +75,13 @@ void TcpServer::poll(void)
                 sl.sending = true;              // data written while the last SEND was running
             }
             sl.sendQueued = false;
+            sl.queuedLength = 0;
         }
         if(ev & Irq::Timeout)                   // connection lost, the chip closes the socket
         {
             sl.sending = false;
             sl.sendQueued = false;
+            sl.queuedLength = 0;
         }
         if(ev & Irq::Recv)
         {
@@ -336,17 +338,26 @@ bool TcpServer::write(const Connection & c, const uint8_t * data, uint16_t len)
         return true;
     }
     const W5500 & chip = net.device();
-    if(chip.txFree(sl->socket) < len)
+    const uint16_t free = chip.txFree(sl->socket);
+    if(free < sl->queuedLength || free - sl->queuedLength < len)
     {
         return false;
     }
-    chip.writeTx(sl->socket, data, len);
     sl->lastActivity = net.millis();
     if(sl->sending)
     {
-        sl->sendQueued = true;                  // no SEND before SEND_OK of the previous one
+        // No SEND before SEND_OK of the previous one: append to the TX buffer
+        // and send it from poll(). Sn_TX_WR reads back the value of the last
+        // SEND, so the end of the queued data is kept here.
+        const uint16_t start = sl->sendQueued ? sl->queuedEnd : chip.txWritePointer(sl->socket);
+        chip.writeTxAt(sl->socket, start, data, len);
+        sl->queuedEnd = static_cast<uint16_t>(start + len);
+        sl->queuedLength += len;
+        chip.setTxWritePointer(sl->socket, sl->queuedEnd);
+        sl->sendQueued = true;
         return true;
     }
+    chip.writeTx(sl->socket, data, len);
     if(!chip.command(sl->socket, Command::Send))
     {
         return false;

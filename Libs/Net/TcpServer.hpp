@@ -89,6 +89,8 @@ private:
         bool busy = false;
         bool sending = false;       // SEND issued, SEND_OK/TIMEOUT not yet seen
         bool sendQueued = false;    // data in the TX buffer waits for the next SEND
+        uint16_t queuedEnd = 0;     // TX offset after the queued data (kept in software, see W5500.hpp)
+        uint16_t queuedLength = 0;  // queued bytes, not yet reflected in Sn_TX_FSR
         bool rxPending = false;     // RECV event seen, data may be waiting
         bool closing = false;       // DISCON issued
         uint32_t lastActivity = 0;  // last traffic, or time of DISCON while closing

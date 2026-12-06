@@ -73,11 +73,12 @@ private:
     Interface & net;
     uint8_t socket = Interface::noSocket;
     uint16_t rxRemaining = 0;       // payload bytes of the current datagram not yet read
+    uint16_t rxPtr = 0;             // next RX offset (kept in software, see W5500.hpp)
     bool rxStarted = false;         // a datagram was started, RECV still due
     bool inPacket = false;          // between beginPacket() and endPacket()
     bool txOverflow = false;
     bool sending = false;           // SEND issued, SEND_OK/TIMEOUT not yet seen
-    uint16_t txStart = 0;           // Sn_TX_WR at beginPacket(), to drop an overflowed datagram
+    uint16_t txStart = 0;           // Sn_TX_WR at beginPacket(), the datagram is written from here
     uint16_t txSpace = 0;           // Sn_TX_FSR at beginPacket()
     uint16_t txLength = 0;          // bytes written since beginPacket()
     uint32_t timeouts = 0;
