@@ -205,6 +205,9 @@ types   = { Channel = [0, 5], Channel2D = [6, 7] }
 # Non-secure alias (FLASH, 0x40022000); SEC_FLASH is derived from it.
 [FLASH]
 
+[FLASH.registers]
+"ECCDETR" = { clear_on_write = "w1" }   # RM0481 7.11.42: ECCD rc_w1
+
 [FLASH.fields]
 # FLASH_ACR (RM0481 7.11.1), values per Table 44
 "ACR.LATENCY"    = { range = [0, 15], doc = "Read wait states (RM0481 Table 44: depends on AHB clock and VOS range)" }
@@ -277,3 +280,18 @@ types   = { Channel = [0, 5], Channel2D = [6, 7] }
 
 [SCB.fields]
 "AIRCR.VECTKEY"  = { enum = { Key = 0x05FA } }                  # any other value: write ignored (PM0264 4.3.7)
+
+# --------------------------------------------------------------------------- #
+# Independent watchdog (RM0481 44), clocked by the LSI (32 kHz).
+[IWDG]
+
+[IWDG.fields]
+# IWDG_KR (RM0481 44.7.1)
+"KR.KEY" = { enum = { Lock = 0x0000, Unlock = 0x5555, Refresh = 0xAAAA, Start = 0xCCCC } }
+# IWDG_PR (RM0481 44.7.2): values 8..15 all mean /1024
+"PR.PR"  = { enum = { Div4 = 0, Div8 = 1, Div16 = 2, Div32 = 3, Div64 = 4, Div128 = 5, Div256 = 6, Div512 = 7, Div1024 = 8 } }
+"RLR.RL" = { range = [2, 0xFFF], doc = "Reload value of the down-counter (values below 2 are not recommended, RM0481 44.7.3)" }
+
+# --------------------------------------------------------------------------- #
+# Debug support: peripheral freeze while the core is halted (RM0481 65)
+[DBGMCU]

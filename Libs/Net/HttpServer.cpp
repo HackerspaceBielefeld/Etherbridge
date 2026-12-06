@@ -5,7 +5,8 @@
 * @author   Fki
 * @date     06.12.2026
 *
-* @version  1.0 - Initial version.
+* @version  1.1 - Uploads (body streamed to the handler), query string.
+*           1.0 - Initial version.
 */
 
 #include "Net/HttpServer.hpp"
@@ -18,6 +19,8 @@ namespace Net
 namespace
 {
 constexpr uint16_t chunkSize = 1024;            // per write(), half of the socket TX buffer
+constexpr uint32_t maxContentLength = 0x00FFFFFFu;  // parser limit (16 MB), larger values are cut
+constexpr uint16_t minUploadBuffer = 256;       // request buffer left behind the headers of an upload
 
 char lower(char c)
 {
@@ -95,6 +98,26 @@ bool HttpRequest::pathIs(const char * p) const
     return n == pathLength && std::memcmp(path, p, n) == 0;
 }
 
+bool HttpRequest::queryParam(const char * name, const char *& value, uint16_t & length) const
+{
+    const size_t n = std::strlen(name);
+    const char * p = query;
+    const char * const end = query + queryLength;
+    while(p != nullptr && p < end)
+    {
+        const char * amp = static_cast<const char *>(std::memchr(p, '&', static_cast<size_t>(end - p)));
+        const char * itemEnd = amp != nullptr ? amp : end;
+        if(static_cast<size_t>(itemEnd - p) > n && std::memcmp(p, name, n) == 0 && p[n] == '=')
+        {
+            value = p + n + 1;
+            length = static_cast<uint16_t>(itemEnd - value);
+            return true;
+        }
+        p = amp != nullptr ? amp + 1 : nullptr;
+    }
+    return false;
+}
+
 void HttpResponse::setBody(const uint8_t * data, uint16_t len, bool gzipEncoded)
 {
     constBody = data;
@@ -153,6 +176,10 @@ void HttpServer::begin(uint16_t port)
 
 void HttpServer::stop(void)
 {
+    for(uint8_t i = 0; i < maxConnections; i++)
+    {
+        abortUpload(i);
+    }
     tcp.stop();
     for(Slot & s : slots)
     {
@@ -221,6 +248,10 @@ void HttpServer::poll(void)
         {
             receive(i);
         }
+        else if(s->phase == Phase::Uploading)
+        {
+            receiveUpload(i);
+        }
         else
         {
             tcp.read(c, nullptr, 0xFFFF);
@@ -237,6 +268,7 @@ void HttpServer::poll(void)
         }
         if(!tcp.isConnected(s.conn))
         {
+            abortUpload(i);
             release(i);                         // client has gone
             continue;
         }
@@ -245,6 +277,13 @@ void HttpServer::poll(void)
             case Phase::Receiving:
                 if(now - s.since > requestTimeoutMs)
                 {
+                    respondError(i, 408);
+                }
+                break;
+            case Phase::Uploading:
+                if(now - s.since > requestTimeoutMs)
+                {
+                    abortUpload(i);
                     respondError(i, 408);
                 }
                 break;
@@ -320,8 +359,9 @@ bool HttpServer::parse(uint8_t i)
                 if(*p >= '0' && *p <= '9')
                 {
                     contentLength = contentLength * 10 + static_cast<uint32_t>(*p - '0');
-                    if(contentLength > requestSize)
+                    if(contentLength > maxContentLength)
                     {
+                        contentLength = maxContentLength;
                         break;
                     }
                 }
@@ -331,15 +371,6 @@ bool HttpServer::parse(uint8_t i)
     }
 
     const char * body = headerEnd + 4;
-    if(body + contentLength > buf + requestSize)
-    {
-        respondError(i, 413);
-        return true;
-    }
-    if(body + contentLength > end)
-    {
-        return false;                           // body not complete yet
-    }
 
     // Request line: METHOD SP PATH[?QUERY] SP VERSION
     HttpRequest req;
@@ -361,12 +392,99 @@ bool HttpServer::parse(uint8_t i)
         pathEnd++;
     }
     req.pathLength = static_cast<uint16_t>(pathEnd - req.path);
+    if(pathEnd < headerEnd && *pathEnd == '?')
+    {
+        req.query = pathEnd + 1;
+        const char * queryEnd = req.query;
+        while(queryEnd < headerEnd && *queryEnd != ' ' && *queryEnd != '\r')
+        {
+            queryEnd++;
+        }
+        req.queryLength = static_cast<uint16_t>(queryEnd - req.query);
+    }
+
+    if(req.method == HttpRequest::Method::Post && handler.isUpload(req))
+    {
+        startUpload(i, req, contentLength, body, end);
+        return true;
+    }
+
+    if(body + contentLength > buf + requestSize)
+    {
+        respondError(i, 413);
+        return true;
+    }
+    if(body + contentLength > end)
+    {
+        return false;                           // body not complete yet
+    }
     req.body = body;
     req.bodyLength = static_cast<uint16_t>(contentLength);
     buf[(body - buf) + contentLength] = '\0';
 
     respond(i, req);
     return true;
+}
+
+void HttpServer::startUpload(uint8_t i, const HttpRequest & request, uint32_t contentLength, const char * body, const char * end)
+{
+    Slot & s = slots[i];
+    s.bodyOffset = static_cast<uint16_t>(body - buffers.request[i]);
+    if(requestSize - s.bodyOffset < minUploadBuffer)
+    {
+        respondError(i, 413);                   // headers too long, no room for the body parts
+        return;
+    }
+    s.request = request;
+    s.uploadLeft = contentLength;
+    if(!handler.uploadBegin(request, contentLength))
+    {
+        respond(i, s.request);
+        return;
+    }
+    s.uploadOk = true;
+    s.phase = Phase::Uploading;
+
+    // The first part came with the headers (anything behind the body is ignored).
+    const uint32_t already = static_cast<uint32_t>(end - body);
+    uploadPart(i, reinterpret_cast<const uint8_t *>(body), static_cast<uint16_t>(already < contentLength ? already : contentLength));
+}
+
+void HttpServer::receiveUpload(uint8_t i)
+{
+    Slot & s = slots[i];
+    uint8_t * part = reinterpret_cast<uint8_t *>(&buffers.request[i][s.bodyOffset]);
+    const uint16_t space = static_cast<uint16_t>(requestSize - s.bodyOffset);
+    const uint16_t want = s.uploadLeft < space ? static_cast<uint16_t>(s.uploadLeft) : space;
+    const uint16_t n = tcp.read(s.conn, part, want);
+    if(n > 0)
+    {
+        s.since = net.millis();                 // the timeout applies to pauses
+        uploadPart(i, part, n);
+    }
+}
+
+void HttpServer::uploadPart(uint8_t i, const uint8_t * data, uint16_t length)
+{
+    Slot & s = slots[i];
+    s.uploadLeft -= length;
+    if(s.uploadOk && length > 0)
+    {
+        s.uploadOk = handler.uploadData(data, length);
+    }
+    if(s.uploadLeft == 0)
+    {
+        respond(i, s.request);                  // the handler knows the result
+    }
+}
+
+void HttpServer::abortUpload(uint8_t i)
+{
+    if(slots[i].phase == Phase::Uploading)
+    {
+        slots[i].phase = Phase::Receiving;      // no second abort
+        handler.uploadAbort();
+    }
 }
 
 void HttpServer::respond(uint8_t i, const HttpRequest & request)

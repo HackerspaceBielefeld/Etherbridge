@@ -8,6 +8,14 @@ Attached to it is a W5500 ethernet chip from Wiznet and a 93LC86 EEPROM. The ext
 
 External interfaces are CAN, RS485, an UART as extra serial interface and the SWD port for programming and debugging. Also, a LED is connected to IO-pin PH1.
 
+## Firmware update
+
+The web page (menu "Firmware") takes the build output `Debug/Etherbridge.bin` or `Release/Etherbridge.bin`. The file is written to the unused flash bank and verified (image info, CRC-32), then the banks are swapped (option bit SWAP_BANK) and the device restarts. The new firmware must be confirmed; the page does this automatically once the device is reachable again. Without confirmation within 5 minutes, or after 3 restarts (crash, watchdog), the previous firmware is restored. Until the next update it can also be restored by hand. Details: `Inc/Ota.hpp`.
+
+Increment `FIRMWARE_VERSION_*` in `Inc/ProjectSettings.h` for every release.
+
+**Debug probe (ST-Link) after an update:** the probe always writes the *physical* flash sectors, the bank swap does not apply to it. If bank 2 is in use (shown on the firmware page as "banks swapped"), erase the chip and set SWAP_BANK to 0 (STM32CubeProgrammer, option bytes) before flashing, otherwise the new code lands in the unused bank.
+
 ## Schematic
 
 ![alt text](HW-Doc/Etherbridge_PCB-MCU.svg "MCU Schematic")

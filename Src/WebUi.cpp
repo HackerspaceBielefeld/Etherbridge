@@ -5,7 +5,8 @@
 * @author   Fki
 * @date     06.12.2026
 *
-* @version  1.0 - Initial version.
+* @version  1.1 - Firmware update (Ota.hpp).
+*           1.0 - Initial version.
 */
 
 #include "WebUi.hpp"
@@ -20,6 +21,9 @@
 #include "main.h"
 #include "Net/HttpServer.hpp"
 #include "Nvic.hpp"         // Nvic::systemReset()
+#include "Flash.hpp"
+#include "ImageInfo.hpp"
+#include "Ota.hpp"
 
 namespace
 {
@@ -417,6 +421,89 @@ void resetCounters(Net::HttpResponse & res)
     res.print("{\"ok\":true}");
 }
 
+// ---- firmware -------------------------------------------------------------------
+
+void jsonImage(Net::HttpResponse & res, const ImageInfo & info)
+{
+    res.print("{\"version\":\"");
+    res.print(info.versionMajor);
+    res.print(".");
+    res.print(info.versionMinor);
+    res.print(".");
+    res.print(info.versionPatch);
+    res.print("\",\"build\":\"");
+    res.print(info.build);
+    res.print("\"}");
+}
+
+/**
+ * GET /api/firmware: running image, image in the other bank (null if none),
+ * physical bank in use and SWAP_BANK, trial state (remaining s, starts) and
+ * the last update event (Ota::text(Event)).
+ */
+void firmwareJson(Net::HttpResponse & res)
+{
+    res.setContentType("application/json");
+    res.print("{\"running\":");
+    jsonImage(res, imageInfo);
+    res.print(",\"other\":");
+    if(const ImageInfo * other = Ota::otherImage())
+    {
+        jsonImage(res, *other);
+    }
+    else
+    {
+        res.print("null");
+    }
+    res.print(",");
+    jsonUint(res, "bank", Flash::activeBank());
+    jsonBool(res, "swapped", Flash::banksSwapped());
+    jsonBool(res, "trial", Ota::inTrial());
+    jsonUint(res, "trialRemaining", (Ota::trialRemainingMs() + 999) / 1000);
+    jsonUint(res, "trialBoots", Ota::trialBoots());
+    jsonUint(res, "trialMaxBoots", OTA_TRIAL_BOOTS);
+    jsonBool(res, "restartPending", Ota::restartPending());
+    jsonUint(res, "maxSize", Flash::bankSize);
+    res.print("\"event\":\"");
+    res.print(Ota::text(Ota::lastEvent()));
+    res.print("\"}");
+}
+
+void otaResult(Net::HttpResponse & res, Ota::Result result)
+{
+    res.setContentType("application/json");
+    if(result == Ota::Result::Ok)
+    {
+        res.print("{\"ok\":true}");
+        return;
+    }
+    res.setStatus(result == Ota::Result::FlashError ? 500 : 400);
+    res.print("{\"ok\":false,\"error\":\"");
+    res.print(Ota::text(result));
+    res.print("\"}");
+}
+
+/// 8 hex digits.
+bool parseHex32(const char * s, uint16_t length, uint32_t & value)
+{
+    if(length != 8)
+    {
+        return false;
+    }
+    uint32_t v = 0;
+    for(uint16_t i = 0; i < length; i++)
+    {
+        const int d = hexDigit(s[i]);
+        if(d < 0)
+        {
+            return false;
+        }
+        v = (v << 4) | static_cast<uint32_t>(d);
+    }
+    value = v;
+    return true;
+}
+
 // ---- handler --------------------------------------------------------------------
 
 bool restartPending = false;
@@ -458,6 +545,36 @@ class WebUi final : public Net::HttpHandler
 public:
     constexpr WebUi() = default;
 
+    bool isUpload(const Net::HttpRequest & req) override
+    {
+        return req.pathIs("/api/firmware");
+    }
+
+    bool uploadBegin(const Net::HttpRequest & req, uint32_t contentLength) override
+    {
+        const char * v;
+        uint16_t n;
+        uint32_t crc;
+        if(!req.queryParam("crc", v, n) || !parseHex32(v, n, crc))
+        {
+            uploadResult = Ota::Result::WrongSize;
+            return false;
+        }
+        uploadResult = Ota::beginUpload(contentLength, crc);
+        return uploadResult == Ota::Result::Ok;
+    }
+
+    bool uploadData(const uint8_t * data, uint16_t length) override
+    {
+        uploadResult = Ota::uploadData(data, length);
+        return uploadResult == Ota::Result::Ok;
+    }
+
+    void uploadAbort(void) override
+    {
+        Ota::abortUpload();
+    }
+
     void handle(const Net::HttpRequest & req, Net::HttpResponse & res) override
     {
         using Method = Net::HttpRequest::Method;
@@ -493,6 +610,46 @@ public:
             }
             resetCounters(res);
         }
+        else if(req.pathIs("/api/firmware"))
+        {
+            if(req.method == Method::Get)
+            {
+                firmwareJson(res);
+            }
+            else
+            {
+                // End of the upload (POST, see isUpload())
+                if(uploadResult == Ota::Result::Ok)
+                {
+                    uploadResult = Ota::finishUpload();
+                }
+                else
+                {
+                    Ota::abortUpload();
+                }
+                otaResult(res, uploadResult);
+            }
+        }
+        else if(req.pathIs("/api/firmware/confirm"))
+        {
+            if(req.method != Method::Post)
+            {
+                res.setStatus(405);
+                res.print("Method Not Allowed");
+                return;
+            }
+            otaResult(res, Ota::confirm() ? Ota::Result::Ok : Ota::Result::FlashError);
+        }
+        else if(req.pathIs("/api/firmware/revert"))
+        {
+            if(req.method != Method::Post)
+            {
+                res.setStatus(405);
+                res.print("Method Not Allowed");
+                return;
+            }
+            otaResult(res, Ota::revert());
+        }
         else if(req.pathIs("/api/config"))
         {
             if(req.method == Method::Get)
@@ -515,6 +672,9 @@ public:
             res.print("Not Found");
         }
     }
+
+private:
+    Ota::Result uploadResult = Ota::Result::Ok;
 };
 
 constinit WebUi webUi;

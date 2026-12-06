@@ -1340,7 +1340,7 @@ struct Flash_
     };
 
     /// FLASH ECC detection register
-    struct ECCDETR : hwreg::Reg<Base + 0x104u, 0x00000000u, hwreg::Access::ReadWrite>
+    struct ECCDETR : hwreg::Reg<Base + 0x104u, 0x00000000u, hwreg::Access::ReadWrite, true, 0x00000000u>
     {
         /// ECC error address
         struct ADDR_ECC : hwreg::Field<ECCDETR, 0x0000ffffu, uint32_t, hwreg::Access::ReadOnly> {};

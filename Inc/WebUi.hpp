@@ -9,11 +9,18 @@
 *           POST /api/counters/reset   clears the Modbus counters
 *           POST /api/config   new configuration (application/x-www-form-urlencoded);
 *                              checked, written to the EEPROM, then the device restarts
+*           GET  /api/firmware          running firmware, firmware in the other bank, update state
+*           POST /api/firmware?crc=x    firmware update: body = binary file
+*                                       (application/octet-stream), crc = CRC-32 of the
+*                                       file (8 hex digits); then the device restarts
+*           POST /api/firmware/confirm  accepts the firmware on trial
+*           POST /api/firmware/revert   switches to the firmware in the other bank
 *
 * @author   Fki
 * @date     06.12.2026
 *
-* @version  1.0 - Initial version.
+* @version  1.1 - Firmware update (Ota.hpp).
+*           1.0 - Initial version.
 */
 #ifndef WEBUI_HPP_
 #define WEBUI_HPP_

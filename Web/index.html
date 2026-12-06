@@ -43,6 +43,16 @@ button:disabled { opacity:.6; cursor:default; }
 #msg { margin:12px 0 0; min-height:1.4em; }
 #msg.err { color:var(--err); }
 #msg.ok { color:var(--ok); }
+.banner { border-radius:6px; padding:10px 12px; margin:0 0 12px; }
+.banner.warn { background:#fff4e5; border:1px solid #f0c27b; }
+.banner.ok { background:#e8f5e9; border:1px solid #a5d6a7; }
+.banner.err { background:#fdecea; border:1px solid #ef9a9a; }
+.banner[hidden] { display:none; }
+progress { width:100%; height:14px; }
+progress[hidden] { display:none; }
+#fw-msg { margin:10px 0 0; min-height:1.4em; }
+#fw-msg.err { color:var(--err); }
+#fw-msg.ok { color:var(--ok); }
 @media (max-width: 640px) {
   .layout { flex-direction:column; gap:12px; }
   nav { position:static; width:100%; flex:none; display:flex; flex-wrap:wrap; }
@@ -60,6 +70,7 @@ button:disabled { opacity:.6; cursor:default; }
   <a href="#network" data-page="network">Network</a>
   <a href="#tcp" data-page="tcp">Modbus TCP/UDP</a>
   <a href="#rtu" data-page="rtu">Modbus RTU</a>
+  <a href="#firmware" data-page="firmware">Firmware</a>
 </nav>
 
 <main>
@@ -94,6 +105,43 @@ button:disabled { opacity:.6; cursor:default; }
     <span class="hint" id="counters-age"></span>
   </div>
   <p class="hint">Response timeouts count every attempt; &ldquo;no response&rdquo; is reported once all attempts have failed. Invalid RTU frames: wrong CRC, parity or framing errors, or responses that were not expected.</p>
+</section>
+
+<section data-page="firmware" hidden>
+  <h2>Firmware</h2>
+  <div class="banner warn" id="fw-trial" hidden>
+    <p style="margin:0 0 8px">This firmware is on trial. Unless it is kept, the previous firmware is restored in <b id="fw-trial-left"></b>
+      (or after <span id="fw-trial-boots"></span> more restarts).</p>
+    <div class="inline" style="max-width:420px">
+      <button type="button" class="primary" id="fw-confirm">Keep this firmware</button>
+      <button type="button" id="fw-trial-revert">Restore previous firmware</button>
+    </div>
+  </div>
+  <div class="banner" id="fw-event" hidden></div>
+  <div class="status">
+    <div>Running firmware</div><div id="fw-running">&ndash;</div>
+    <div>Previous firmware</div><div id="fw-other">&ndash;</div>
+    <div>Flash bank in use</div><div id="fw-bank">&ndash;</div>
+  </div>
+  <div class="savebar" style="margin-top:12px">
+    <button type="button" id="fw-revert" disabled>Switch to previous firmware</button>
+  </div>
+</section>
+
+<section data-page="firmware" hidden>
+  <h2>Update</h2>
+  <div class="row"><label for="fw-file">Firmware file (.bin)</label><input type="file" id="fw-file" accept=".bin,application/octet-stream"></div>
+  <p class="hint" id="fw-file-info"></p>
+  <div class="savebar">
+    <button type="button" class="primary" id="fw-upload" disabled>Upload and install</button>
+  </div>
+  <progress id="fw-progress" max="1" value="0" hidden></progress>
+  <p id="fw-msg"></p>
+  <p class="hint">The file is written to the unused flash bank and verified before the device restarts with it.
+    The new firmware must then be kept (this page does it automatically once the device is back);
+    otherwise the previous firmware is restored. The configuration is kept.</p>
+  <p class="hint">Programming with a debug probe while flash bank 2 is in use: erase the chip and set the option bit SWAP_BANK to 0 first,
+    the probe always writes the physical bank 1.</p>
 </section>
 
 <form id="form" autocomplete="off">
@@ -155,7 +203,7 @@ const $ = id => document.getElementById(id);
 // Form fields sent as they are; baudrate is handled separately (dropdown + free input).
 const fields = ["ip", "subnet", "gateway", "dns", "mac", "tcpPort", "udpPort", "tcpTimeout",
                 "parity", "stopBits", "responseTimeout", "attempts", "frameDelay"];
-const pages = ["status", "network", "tcp", "rtu"];
+const pages = ["status", "network", "tcp", "rtu", "firmware"];
 let loaded = null;
 
 function message(text, cls) { const m = $("msg"); m.textContent = text; m.className = cls || ""; }
@@ -165,9 +213,10 @@ function show(page) {
   if (!pages.includes(page)) page = "status";
   for (const s of document.querySelectorAll("section[data-page]")) s.hidden = s.dataset.page !== page;
   for (const a of $("nav").querySelectorAll("a")) a.classList.toggle("active", a.dataset.page === page);
-  $("savebar").hidden = page === "status";
+  $("savebar").hidden = page === "status" || page === "firmware";
   currentPage = page;
   statusPolling(page === "status" && !document.hidden);
+  firmwarePolling(page === "firmware" && !document.hidden);
 }
 // ---- status (refreshed while the status page is shown) ----
 const counters = ["ok", "exception", "noResponse", "timeout", "invalidRtu", "invalidRequest", "overload"];
@@ -206,7 +255,10 @@ function statusPolling(on) {
   if (on && !statusTimer) { refreshStatus(); statusTimer = setInterval(refreshStatus, 2000); }
   if (!on && statusTimer) { clearInterval(statusTimer); statusTimer = null; }
 }
-document.addEventListener("visibilitychange", () => statusPolling(!document.hidden && currentPage === "status"));
+document.addEventListener("visibilitychange", () => {
+  statusPolling(!document.hidden && currentPage === "status");
+  firmwarePolling(!document.hidden && currentPage === "firmware");
+});
 
 $("reset-counters").addEventListener("click", async () => {
   if (!confirm("Reset all Modbus counters to 0?")) return;
@@ -338,6 +390,182 @@ $("form").addEventListener("submit", async ev => {
     setTimeout(() => location.reload(), 5000);
   }
 });
+
+// ---- firmware ----
+let fwTimer = null;
+let fwFile = null;            // { data: Uint8Array, crc, info }
+let fwBusy = false;           // upload or restart in progress
+
+function fwMessage(text, cls) { const m = $("fw-msg"); m.textContent = text; m.className = cls || ""; }
+function imageText(img) { return img ? img.version + " (built " + img.build + ")" : "none"; }
+function secondsText(s) { return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " min"; }
+
+const crcTable = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(data) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < data.length; i++) c = crcTable[(c ^ data[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+// Image info at offset 0x300 (Inc/ImageInfo.hpp)
+function imageInfo(data) {
+  if (data.length < 0x328) return null;
+  const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  if (v.getUint32(0x300, true) !== 0x57464245) return null;
+  const build = new TextDecoder().decode(data.subarray(0x310, 0x328)).replace(/\0.*$/s, "");
+  return { version: data[0x308] + "." + data[0x309] + "." + data[0x30A], hardware: v.getUint16(0x306, true), build };
+}
+
+async function fetchFirmware() {
+  const r = await fetch("/api/firmware", { cache: "no-store" });
+  return r.json();
+}
+
+function showFirmware(fw) {
+  $("fw-running").textContent = imageText(fw.running);
+  $("fw-other").textContent = imageText(fw.other);
+  $("fw-bank").textContent = "Bank " + fw.bank + (fw.swapped ? " (banks swapped)" : "");
+  $("fw-trial").hidden = !fw.trial;
+  if (fw.trial) {
+    $("fw-trial-left").textContent = secondsText(fw.trialRemaining);
+    $("fw-trial-boots").textContent = String(fw.trialMaxBoots - fw.trialBoots + 1);
+  }
+  const events = {
+    updated: ["ok", "The last update was installed and kept."],
+    rolledBack: ["err", "The last update was not kept: the previous firmware has been restored."],
+    reverted: ["ok", "Switched back to the previous firmware on request."],
+  };
+  const e = !fw.trial && events[fw.event];
+  $("fw-event").hidden = !e;
+  if (e) { $("fw-event").className = "banner " + e[0]; $("fw-event").textContent = e[1]; }
+  $("fw-revert").disabled = fwBusy || !fw.other || fw.trial;
+  $("fw-trial-revert").disabled = fwBusy || !fw.other;
+  $("fw-upload").disabled = fwBusy || !fwFile || fw.trial;
+  if (fw.trial && !fwBusy) fwMessage("Keep or restore the running firmware before the next update.");
+}
+
+async function refreshFirmware() {
+  if (fwBusy) return;
+  try { showFirmware(await fetchFirmware()); } catch (e) { /* restarting or unreachable */ }
+}
+
+function firmwarePolling(on) {
+  if (on && !fwTimer) { refreshFirmware(); fwTimer = setInterval(refreshFirmware, 2000); }
+  if (!on && fwTimer) { clearInterval(fwTimer); fwTimer = null; }
+}
+
+$("fw-file").addEventListener("change", async () => {
+  fwFile = null;
+  $("fw-upload").disabled = true;
+  $("fw-file-info").textContent = "";
+  fwMessage("");
+  const f = $("fw-file").files[0];
+  if (!f) return;
+  const data = new Uint8Array(await f.arrayBuffer());
+  const info = imageInfo(data);
+  if (!info) { fwMessage("This file is not an Etherbridge firmware.", "err"); return; }
+  fwFile = { data, crc: crc32(data), info };
+  $("fw-file-info").textContent = "Firmware " + info.version + ", built " + info.build + ", " + data.length + " bytes";
+  refreshFirmware();
+});
+
+function upload(file) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", "/api/firmware?crc=" + file.crc.toString(16).padStart(8, "0"));
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.upload.onprogress = ev => { if (ev.lengthComputable) $("fw-progress").value = ev.loaded / ev.total; };
+    x.onload = () => { try { resolve(JSON.parse(x.responseText)); } catch (e) { reject(e); } };
+    x.onerror = () => reject(new Error("network"));
+    x.send(file.data);
+  });
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// After the restart: wait for the new firmware and keep it.
+async function confirmAfterRestart(version) {
+  const deadline = Date.now() + 120000;
+  await sleep(3000);
+  while (Date.now() < deadline) {
+    try {
+      const fw = await fetchFirmware();
+      if (!fw.restartPending) {
+        if (fw.trial) {
+          const r = await (await fetch("/api/firmware/confirm", { method: "POST" })).json();
+          if (!r.ok) throw new Error(r.error);
+          fwMessage("Firmware " + fw.running.version + " is running and has been kept.", "ok");
+        } else if (fw.event === "rolledBack") {
+          fwMessage("The new firmware did not start properly, the previous one has been restored.", "err");
+        } else {
+          fwMessage("The device runs firmware " + fw.running.version + ".", fw.running.version === version ? "ok" : "err");
+        }
+        return;
+      }
+    } catch (e) { /* not back yet */ }
+    await sleep(2000);
+  }
+  fwMessage("The device did not answer. Without confirmation it restores the previous firmware by itself.", "err");
+}
+
+$("fw-upload").addEventListener("click", async () => {
+  if (!fwFile) return;
+  if (!confirm("Install firmware " + fwFile.info.version + " and restart the device?")) return;
+  fwBusy = true;
+  $("fw-upload").disabled = true;
+  $("fw-revert").disabled = true;
+  $("fw-progress").value = 0;
+  $("fw-progress").hidden = false;
+  fwMessage("Uploading …");
+  try {
+    const r = await upload(fwFile);
+    $("fw-progress").hidden = true;
+    if (!r.ok) { fwMessage(r.error, "err"); fwBusy = false; refreshFirmware(); return; }
+    fwMessage("Verified. The device restarts with the new firmware …", "ok");
+    await confirmAfterRestart(fwFile.info.version);
+  } catch (e) {
+    $("fw-progress").hidden = true;
+    fwMessage("Upload failed.", "err");
+  }
+  fwBusy = false;
+  refreshFirmware();
+});
+
+$("fw-confirm").addEventListener("click", async () => {
+  try {
+    const r = await (await fetch("/api/firmware/confirm", { method: "POST" })).json();
+    fwMessage(r.ok ? "The firmware has been kept." : r.error, r.ok ? "ok" : "err");
+  } catch (e) { fwMessage("Request failed.", "err"); }
+  refreshFirmware();
+});
+
+async function revert() {
+  if (!confirm("Switch to the previous firmware and restart the device?")) return;
+  fwBusy = true;
+  try {
+    const r = await (await fetch("/api/firmware/revert", { method: "POST" })).json();
+    if (!r.ok) { fwMessage(r.error, "err"); fwBusy = false; refreshFirmware(); return; }
+    fwMessage("The device restarts with the previous firmware …", "ok");
+  } catch (e) { fwMessage("Request failed.", "err"); fwBusy = false; return; }
+  // Reload once the device answers again (not while the restart is pending).
+  const deadline = Date.now() + 60000;
+  await sleep(3000);
+  while (Date.now() < deadline) {
+    try { if (!(await fetchFirmware()).restartPending) break; } catch (e) { /* not back yet */ }
+    await sleep(2000);
+  }
+  location.reload();
+}
+$("fw-revert").addEventListener("click", revert);
+$("fw-trial-revert").addEventListener("click", revert);
 
 show(location.hash.slice(1));
 load();

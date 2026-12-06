@@ -17,6 +17,9 @@
 #include "Rng.hpp"
 #include "WebUi.hpp"
 #include "StatusLed.hpp"
+#include "Flash.hpp"
+#include "Ota.hpp"
+#include "Watchdog.hpp"
 
 data_t data;
 
@@ -58,16 +61,20 @@ static void loadConfig(void)
 
 void setup(void)
 {
-    BRD_init();
+    BRD_init();                                 // starts the watchdog
+    Ota::boot();                                // as early as possible: a new firmware on trial may roll back here
     statusLed.poll(false, MsTick::millis());     // on until an IP address is assigned
 
     loadConfig();
     startSerial();
 
     // Not blocking: DHCP runs in maintainEthernet(), the static IP is used
-    // after DHCP_TIMEOUT without lease. Only a missing W5500 holds here.
+    // after DHCP_TIMEOUT without lease. Only a missing W5500 holds here
+    // (a firmware on trial still rolls back after OTA_TRIAL_TIMEOUT).
     while(!startEthernet())
     {
+        Watchdog::feed();
+        Ota::poll();
     }
     startWeb();
 }
@@ -79,6 +86,8 @@ int main(void)
     //Main loop
 	for(;;)
 	{
+	    Watchdog::feed();
+	    Ota::poll();
 	    maintainEthernet();
 	    maintainWeb();
 	    sendSerial();
@@ -91,7 +100,13 @@ int main(void)
 
 extern "C" void NMI_Handler(void)
 {
-    for(;;);
+    // A double ECC error while the firmware update probes the other flash
+    // bank is expected (word cut by a power loss), see Flash::beginProbe().
+    if(Flash::handleEccNmi())
+    {
+        return;
+    }
+    for(;;);                                    // the watchdog resets
 }
 
 extern "C" void HardFault_Handler(void)

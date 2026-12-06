@@ -15,6 +15,7 @@
 #include "FastIo.hpp"
 #include "Eeprom93LC86.hpp"
 #include "Mpu.hpp"
+#include "Watchdog.hpp"
 
 uint32_t SYS_uid[3];
 
@@ -123,6 +124,9 @@ void initMicroTimer(void)
 
 void BRD_init(void)
 {
+    // First: everything after it is covered (clock start-up included).
+    Watchdog::start();
+
     SysClk_setup250MHz();
     enableMCO1Clk();
     enableAhbClocks();

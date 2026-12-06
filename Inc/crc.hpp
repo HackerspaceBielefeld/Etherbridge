@@ -7,6 +7,9 @@
  *  Modbus RTU CRC-16 (polynomial 0x8005 reflected, initial value 0xFFFF,
  *  Modbus over serial line 6.2.2) on the CRC calculation unit (RM0481 19).
  *  Main loop only: the unit holds one calculation at a time.
+ *
+ *  CRC-32 (IEEE 802.3) in software for the configuration block and firmware
+ *  images, so it does not disturb the unit's Modbus setting.
  */
 
 #ifndef CRC_HPP_
@@ -42,5 +45,23 @@ inline void append(uint8_t * frame, size_t len)
 }
 
 } // namespace ModbusCrc
+
+namespace Crc32
+{
+
+constexpr uint32_t initial = 0xFFFFFFFFu;
+
+/// Continues a CRC-32 (reflected, polynomial 0xEDB88320) over len bytes.
+/// Start with initial, finish with finish(); the same as zlib's crc32().
+uint32_t update(uint32_t crc, const uint8_t * data, size_t len);
+
+constexpr uint32_t finish(uint32_t crc) { return ~crc; }
+
+inline uint32_t compute(const uint8_t * data, size_t len)
+{
+    return finish(update(initial, data, len));
+}
+
+} // namespace Crc32
 
 #endif /* CRC_HPP_ */

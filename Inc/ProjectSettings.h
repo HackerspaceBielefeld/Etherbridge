@@ -11,6 +11,19 @@
 #include <cstdint>
 #include "RS485.hpp"   // RS485Line::Parity/StopBits
 
+/****** Firmware ******/
+// Shown on the web page and stored in the image info (ImageInfo.hpp). Increment
+// with every release: major.minor.patch, each 0..255.
+const uint8_t FIRMWARE_VERSION_MAJOR = 1;
+const uint8_t FIRMWARE_VERSION_MINOR = 0;
+const uint8_t FIRMWARE_VERSION_PATCH = 0;
+const uint16_t HARDWARE_ID = 1;              // board revision the firmware is built for; an update for another one is refused
+
+/****** Firmware update (Ota.hpp) ******/
+const uint32_t OTA_TRIAL_TIMEOUT = 300000;   // Time (ms) a new firmware has to be confirmed, otherwise the previous one is restored
+const uint8_t OTA_TRIAL_BOOTS = 3;           // Starts of a new firmware without confirmation before the previous one is restored
+const uint32_t WATCHDOG_TIMEOUT = 2000;      // Independent watchdog timeout (ms): reset if the main loop hangs
+
 /****** IP Settings ******/
 const bool DEFAULT_AUTO_IP = true;
 #define DEFAULT_STATIC_IP \
