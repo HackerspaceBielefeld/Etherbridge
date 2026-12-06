@@ -20,6 +20,7 @@
 #include "Flash.hpp"
 #include "Ota.hpp"
 #include "Watchdog.hpp"
+#include "CanGateway.hpp"
 
 data_t data;
 
@@ -76,6 +77,7 @@ void setup(void)
         Watchdog::feed();
         Ota::poll();
     }
+    CanGateway::start();
     startWeb();
 }
 
@@ -93,6 +95,7 @@ int main(void)
 	    sendSerial();
 	    recvUdp();
 	    recvSerial();
+	    CanGateway::poll();
 
 	    statusLed.poll(!net.ipConfig().ip.isZero(), MsTick::millis());
 	}

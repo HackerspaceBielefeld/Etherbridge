@@ -109,7 +109,7 @@ class HttpServer
 {
 public:
     static constexpr uint8_t maxConnections = 2;
-    static constexpr uint16_t requestSize = 1536;      // request line, headers and body
+    static constexpr uint16_t requestSize = 2048;      // request line, headers and body (CAN filter list: about 900 bytes)
     static constexpr uint16_t headerSize = 192;        // response status line and headers
     static constexpr uint16_t bodySize = 1024;         // printed response body
     static constexpr uint32_t requestTimeoutMs = 5000;    // also: longest pause during an upload

@@ -38,6 +38,7 @@ button:disabled { opacity:.6; cursor:default; }
 .status div:nth-child(odd) { color:var(--muted); }
 .status .num { font-variant-numeric: tabular-nums; }
 .status .num.bad { color:var(--err); font-weight:600; }
+.hint.bad { color:var(--err); }
 .savebar { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
 #dirty { color:var(--muted); font-size:13px; }
 #msg { margin:12px 0 0; min-height:1.4em; }
@@ -49,10 +50,22 @@ button:disabled { opacity:.6; cursor:default; }
 .banner.err { background:#fdecea; border:1px solid #ef9a9a; }
 .banner[hidden] { display:none; }
 progress { width:100%; height:14px; }
+table.filters { width:100%; border-collapse:collapse; font-size:14px; }
+table.filters th { text-align:left; color:var(--muted); font-weight:normal; padding:4px; }
+table.filters td { padding:3px 4px; }
+table.filters td.idx { color:var(--muted); width:24px; }
+table.filters input, table.filters select { padding:4px 6px; width:auto; }
+.scroll-x { overflow-x:auto; }
+table.filters button { padding:4px 8px; }
+table.filters tr.bad td { background:#fdecea; }
+code.cmd { display:block; background:var(--bg); border:1px solid var(--line); border-radius:5px; padding:6px 8px; margin:6px 0 0; font-size:13px; overflow-x:auto; white-space:nowrap; }
 progress[hidden] { display:none; }
 #fw-msg { margin:10px 0 0; min-height:1.4em; }
 #fw-msg.err { color:var(--err); }
 #fw-msg.ok { color:var(--ok); }
+#flt-msg { margin:10px 0 0; min-height:1.4em; }
+#flt-msg.err { color:var(--err); }
+#flt-msg.ok { color:var(--ok); }
 @media (max-width: 640px) {
   .layout { flex-direction:column; gap:12px; }
   nav { position:static; width:100%; flex:none; display:flex; flex-wrap:wrap; }
@@ -63,13 +76,14 @@ progress[hidden] { display:none; }
 </style>
 </head>
 <body>
-<header><h1>Etherbridge</h1><span>Modbus TCP/UDP &harr; Modbus RTU Gateway</span></header>
+<header><h1>Etherbridge</h1><span>Modbus TCP/UDP &harr; Modbus RTU &middot; CAN &harr; UDP Gateway</span></header>
 <div class="layout">
 <nav id="nav">
   <a href="#status" data-page="status">Status</a>
   <a href="#network" data-page="network">Network</a>
   <a href="#tcp" data-page="tcp">Modbus TCP/UDP</a>
   <a href="#rtu" data-page="rtu">Modbus RTU</a>
+  <a href="#can" data-page="can">CAN</a>
   <a href="#firmware" data-page="firmware">Firmware</a>
 </nav>
 
@@ -105,6 +119,22 @@ progress[hidden] { display:none; }
     <span class="hint" id="counters-age"></span>
   </div>
   <p class="hint">Response timeouts count every attempt; &ldquo;no response&rdquo; is reported once all attempts have failed. Invalid RTU frames: wrong CRC, parity or framing errors, or responses that were not expected.</p>
+</section>
+
+<section data-page="status">
+  <h2>CAN</h2>
+  <div class="status">
+    <div>Bus state</div><div id="can-state">&ndash;</div>
+    <div>Error counters (TX / RX)</div><div class="num" id="can-errors">&ndash;</div>
+    <div>Frames CAN &rarr; network</div><div class="num" id="can-rx">&ndash;</div>
+    <div>Frames network &rarr; CAN</div><div class="num" id="can-tx">&ndash;</div>
+    <div>Frames lost (CAN &rarr; network)</div><div class="num" id="can-rxLost" data-error>&ndash;</div>
+    <div>Frames dropped (network &rarr; CAN)</div><div class="num" id="can-txDropped" data-error>&ndash;</div>
+    <div>Bus-off events</div><div class="num" id="can-busOff" data-error>&ndash;</div>
+    <div>Datagrams in / out</div><div class="num" id="can-datagrams">&ndash;</div>
+    <div>Datagrams rejected</div><div class="num" id="can-rejected" data-error>&ndash;</div>
+  </div>
+  <p class="hint">Rejected datagrams: malformed, from another sender than the peer, or containing CAN FD or error frames. The counters are reset together with the Modbus counters.</p>
 </section>
 
 <section data-page="firmware" hidden>
@@ -189,12 +219,55 @@ progress[hidden] { display:none; }
   <p class="hint">The response timeout starts when the request has been sent. The delay is the pause on the bus after each received frame before the next request.</p>
 </section>
 
+<section data-page="can" hidden>
+  <h2>CAN</h2>
+  <div class="row"><label for="canEnable">Gateway</label><div><input type="checkbox" id="canEnable"> Forward CAN frames over UDP (cannelloni)</div></div>
+  <div class="row"><label for="canBitrate">Bit rate</label>
+    <select id="canBitrate">
+      <option value="10000">10 kbit/s</option><option value="20000">20 kbit/s</option><option value="50000">50 kbit/s</option>
+      <option value="100000">100 kbit/s</option><option value="125000">125 kbit/s</option><option value="250000">250 kbit/s</option>
+      <option value="500000">500 kbit/s</option><option value="1000000">1 Mbit/s</option>
+    </select></div>
+  <div class="row"><label for="canListenOnly">Listen only</label><div><input type="checkbox" id="canListenOnly"> No acknowledge, no transmission (monitoring a foreign bus)</div></div>
+  <div class="row"><label for="canRemoteIp">Peer IP address</label><input type="text" id="canRemoteIp"></div>
+  <div class="row"><label for="canRemotePort">Peer UDP port</label><input type="number" id="canRemotePort" min="1" max="65535"></div>
+  <div class="row"><label for="canLocalPort">Local UDP port</label><input type="number" id="canLocalPort" min="1" max="65535"></div>
+  <div class="row"><label for="canFlushTime">Collect time (ms)</label><input type="number" id="canFlushTime" min="1" max="100"></div>
+  <p class="hint">Received frames are collected for at most the collect time before a datagram is sent to the peer. Only datagrams from the peer address are accepted. Classic CAN only (no CAN FD).</p>
+  <p class="hint">Peer side (Linux, SocketCAN):</p>
+  <code class="cmd" id="can-cmd"></code>
+</section>
+
 <section class="savebar" id="savebar" hidden>
   <button type="submit" class="primary" id="save" disabled>Save and restart</button>
   <span id="dirty"></span>
   <p id="msg"></p>
 </section>
 </form>
+
+<section data-page="can" hidden>
+  <h2>Acceptance filters (CAN &rarr; network)</h2>
+  <div class="row"><label for="flt-std">Standard frames without a matching filter</label>
+    <select id="flt-std"><option value="accept">Accept</option><option value="reject">Reject</option></select></div>
+  <div class="row"><label for="flt-ext">Extended frames without a matching filter</label>
+    <select id="flt-ext"><option value="accept">Accept</option><option value="reject">Reject</option></select></div>
+  <div class="row"><label for="flt-remote">Remote frames</label>
+    <select id="flt-remote"><option value="accept">Filter like data frames</option><option value="reject">Reject all</option></select></div>
+  <div class="scroll-x"><table class="filters">
+    <thead><tr><th></th><th>Frame</th><th>Type</th><th>ID 1 (hex)</th><th>ID 2 / mask (hex)</th><th>Action</th><th></th></tr></thead>
+    <tbody id="flt-rows"></tbody>
+  </table></div>
+  <p class="hint" id="flt-count"></p>
+  <div class="savebar">
+    <button type="button" id="flt-add">Add filter</button>
+    <button type="button" class="primary" id="flt-apply" disabled>Apply filters</button>
+    <span id="flt-dirty" class="hint"></span>
+  </div>
+  <p id="flt-msg"></p>
+  <p class="hint">The filters are applied at once, without a restart. For each frame type the filters are checked from top to bottom; the first match decides.
+    Mask: a frame matches if (ID &amp; mask) = (ID 1 &amp; mask). Range: ID 1 &le; ID &le; ID 2. Two IDs: ID = ID 1 or ID = ID 2.
+    At most 28 filters for standard and 8 for extended frames (hardware filters of the CAN controller).</p>
+</section>
 </main>
 </div>
 
@@ -202,8 +275,10 @@ progress[hidden] { display:none; }
 const $ = id => document.getElementById(id);
 // Form fields sent as they are; baudrate is handled separately (dropdown + free input).
 const fields = ["ip", "subnet", "gateway", "dns", "mac", "tcpPort", "udpPort", "tcpTimeout",
-                "parity", "stopBits", "responseTimeout", "attempts", "frameDelay"];
-const pages = ["status", "network", "tcp", "rtu", "firmware"];
+                "parity", "stopBits", "responseTimeout", "attempts", "frameDelay",
+                "canBitrate", "canRemoteIp", "canRemotePort", "canLocalPort", "canFlushTime"];
+const checkboxes = ["dhcp", "rtuOverTcp", "canEnable", "canListenOnly"];
+const pages = ["status", "network", "tcp", "rtu", "can", "firmware"];
 let loaded = null;
 
 function message(text, cls) { const m = $("msg"); m.textContent = text; m.className = cls || ""; }
@@ -248,7 +323,18 @@ async function refreshStatus() {
       el.textContent = st.counters[c];
       el.classList.toggle("bad", el.hasAttribute("data-error") && st.counters[c] > 0);
     }
+    showCan(st.can);
   } catch (e) { /* device restarting or unreachable: keep the last values */ }
+}
+
+const canStates = { stopped: "disabled", active: "error active", warning: "error warning", passive: "error passive", busOff: "bus-off" };
+function showCan(c) {
+  $("can-state").textContent = canStates[c.state] || c.state;
+  $("can-errors").textContent = c.tec + " / " + c.rec;
+  const set = (id, v) => { const el = $(id); el.textContent = v; el.classList.toggle("bad", el.hasAttribute("data-error") && v > 0); };
+  set("can-rx", c.rx); set("can-tx", c.tx); set("can-rxLost", c.rxLost); set("can-txDropped", c.txDropped); set("can-busOff", c.busOff);
+  $("can-datagrams").textContent = c.datagramsIn + " / " + c.datagramsOut;
+  set("can-rejected", c.invalid + c.foreign + c.unsupported);
 }
 
 function statusPolling(on) {
@@ -294,7 +380,8 @@ $("baudSelect").addEventListener("change", () => {
 
 // ---- unsaved changes ----
 function snapshot() {
-  const s = { dhcp: $("dhcp").checked, rtuOverTcp: $("rtuOverTcp").checked, baudrate: baudValue() };
+  const s = { baudrate: baudValue() };
+  for (const c of checkboxes) s[c] = $(c).checked;
   for (const f of fields) s[f] = $(f).value.trim();
   return JSON.stringify(s);
 }
@@ -314,9 +401,9 @@ async function load() {
     const r = await fetch("/api/config", { cache: "no-store" });
     const c = await r.json();
     loaded = c;
-    $("dhcp").checked = c.dhcp;
-    $("rtuOverTcp").checked = c.rtuOverTcp;
+    for (const k of checkboxes) $(k).checked = c[k];
     for (const f of fields) $(f).value = String(c[f]);
+    updateCanCommand();
     setBaud(c.baudrate);
     showCurrent(c.current);
     $("cur-mac").textContent = c.mac;
@@ -331,6 +418,127 @@ async function load() {
 }
 
 $("dhcp").addEventListener("change", updateHint);
+
+// ---- CAN ----
+function updateCanCommand() {
+  const ip = loaded && loaded.current.ip !== "0.0.0.0" ? loaded.current.ip : "<device IP>";
+  $("can-cmd").textContent = "cannelloni -I vcan0 -R " + ip + " -r " + ($("canLocalPort").value || "?")
+    + " -l " + ($("canRemotePort").value || "?") + " -t 1000";
+}
+for (const id of ["canLocalPort", "canRemotePort"]) $(id).addEventListener("input", updateCanCommand);
+
+let filters = [];               // { ext, type: "M"|"R"|"D", reject, id1, id2 } (IDs as hex strings)
+let filtersSaved = "";
+const fltDefaults = { std: "accept", ext: "accept", remote: "accept" };
+
+function fltMessage(text, cls) { const m = $("flt-msg"); m.textContent = text; m.className = cls || ""; }
+
+function filtersText() {
+  const lines = ["std=" + $("flt-std").value, "ext=" + $("flt-ext").value, "remote=" + $("flt-remote").value];
+  for (const f of filters) lines.push([f.ext ? "E" : "S", f.type, f.reject ? "R" : "A", f.id1.trim() || "0", f.id2.trim() || "0"].join(" "));
+  return lines.join("\n") + "\n";
+}
+
+function updateFilterState() {
+  const nStd = filters.filter(f => !f.ext).length, nExt = filters.length - nStd;
+  $("flt-count").textContent = "Standard filters: " + nStd + " of 28, extended filters: " + nExt + " of 8.";
+  $("flt-count").className = nStd > 28 || nExt > 8 ? "hint bad" : "hint";
+  $("flt-dirty").textContent = filtersSaved && filtersText() !== filtersSaved ? "Unapplied changes" : "";
+}
+
+function option(value, text, selected) {
+  const o = document.createElement("option");
+  o.value = value; o.textContent = text; o.selected = selected;
+  return o;
+}
+
+function renderFilters() {
+  const body = $("flt-rows");
+  body.textContent = "";
+  filters.forEach((f, i) => {
+    const tr = document.createElement("tr");
+    const cell = el => { const td = document.createElement("td"); td.appendChild(el); tr.appendChild(td); return td; };
+    const idx = document.createElement("td"); idx.className = "idx"; idx.textContent = i + 1; tr.appendChild(idx);
+
+    const kind = document.createElement("select");
+    kind.append(option("S", "Std", !f.ext), option("E", "Ext", f.ext));
+    kind.onchange = () => { f.ext = kind.value === "E"; updateFilterState(); };
+    cell(kind);
+    const type = document.createElement("select");
+    type.append(option("M", "Mask", f.type === "M"), option("R", "Range", f.type === "R"), option("D", "2 IDs", f.type === "D"));
+    type.onchange = () => { f.type = type.value; updateFilterState(); };
+    cell(type);
+    for (const key of ["id1", "id2"]) {
+      const inp = document.createElement("input");
+      inp.type = "text"; inp.value = f[key]; inp.spellcheck = false; inp.size = 9;
+      inp.oninput = () => { f[key] = inp.value; updateFilterState(); };
+      cell(inp);
+    }
+    const action = document.createElement("select");
+    action.append(option("A", "Accept", !f.reject), option("R", "Reject", f.reject));
+    action.onchange = () => { f.reject = action.value === "R"; updateFilterState(); };
+    cell(action);
+
+    const ops = document.createElement("div"); ops.className = "inline";
+    const btn = (text, title, fn, disabled) => {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.title = title;
+      b.disabled = disabled; b.onclick = () => { fn(); renderFilters(); }; ops.appendChild(b);
+    };
+    btn("\u2191", "Move up", () => { [filters[i - 1], filters[i]] = [filters[i], filters[i - 1]]; }, i === 0);
+    btn("\u2193", "Move down", () => { [filters[i + 1], filters[i]] = [filters[i], filters[i + 1]]; }, i === filters.length - 1);
+    btn("\u2715", "Remove", () => { filters.splice(i, 1); }, false);
+    cell(ops);
+    body.appendChild(tr);
+  });
+  updateFilterState();
+}
+
+function parseFilters(text) {
+  const out = [];
+  const g = Object.assign({}, fltDefaults);
+  for (const line of text.split("\n")) {
+    const t = line.trim().split(/\s+/);
+    if (t.length === 1 && t[0].includes("=")) { const [k, v] = t[0].split("="); g[k] = v; }
+    else if (t.length === 5) out.push({ ext: t[0] === "E", type: t[1], reject: t[2] === "R", id1: t[3], id2: t[4] });
+  }
+  $("flt-std").value = g.std; $("flt-ext").value = g.ext; $("flt-remote").value = g.remote;
+  return out;
+}
+
+async function loadFilters() {
+  try {
+    const r = await fetch("/api/can/filters", { cache: "no-store" });
+    filters = parseFilters(await r.text());
+    renderFilters();
+    filtersSaved = filtersText();
+    updateFilterState();
+    $("flt-apply").disabled = false;
+  } catch (e) { fltMessage("Could not load the filters.", "err"); }
+}
+
+for (const id of ["flt-std", "flt-ext", "flt-remote"]) $(id).addEventListener("change", updateFilterState);
+$("flt-add").addEventListener("click", () => {
+  filters.push({ ext: false, type: "M", reject: false, id1: "0", id2: "7FF" });
+  renderFilters();
+});
+$("flt-apply").addEventListener("click", async () => {
+  for (const tr of $("flt-rows").querySelectorAll("tr.bad")) tr.classList.remove("bad");
+  $("flt-apply").disabled = true;
+  fltMessage("Applying …");
+  try {
+    const text = filtersText();
+    const r = await fetch("/api/can/filters", { method: "POST", headers: { "Content-Type": "text/plain" }, body: text });
+    const res = await r.json();
+    if (res.ok) { filtersSaved = text; fltMessage("Filters applied and stored.", "ok"); }
+    else {
+      const row = $("flt-rows").children[res.line - 4];      // lines 1..3: rules for frames without a match
+      if (row) row.classList.add("bad");
+      fltMessage(res.error + (row ? " (filter " + (res.line - 3) + ")" : ""), "err");
+    }
+  } catch (e) { fltMessage("Applying the filters failed.", "err"); }
+  $("flt-apply").disabled = false;
+  updateFilterState();
+});
 
 $("random-mac").addEventListener("click", () => {
   const b = crypto.getRandomValues(new Uint8Array(6));
@@ -358,8 +566,7 @@ $("form").addEventListener("submit", async ev => {
   ev.preventDefault();
   clearErrors();
   const body = new URLSearchParams();
-  body.set("dhcp", $("dhcp").checked ? "1" : "0");
-  body.set("rtuOverTcp", $("rtuOverTcp").checked ? "1" : "0");
+  for (const c of checkboxes) body.set(c, $(c).checked ? "1" : "0");
   for (const f of fields) body.set(f, $(f).value.trim());
   body.set("baudrate", baudValue());
   $("save").disabled = true;
@@ -569,6 +776,7 @@ $("fw-trial-revert").addEventListener("click", revert);
 
 show(location.hash.slice(1));
 load();
+loadFilters();
 </script>
 </body>
 </html>

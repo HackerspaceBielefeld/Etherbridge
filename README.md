@@ -16,6 +16,17 @@ Increment `FIRMWARE_VERSION_*` in `Inc/ProjectSettings.h` for every release.
 
 **Debug probe (ST-Link) after an update:** the probe always writes the *physical* flash sectors, the bank swap does not apply to it. If bank 2 is in use (shown on the firmware page as "banks swapped"), erase the chip and set SWAP_BANK to 0 (STM32CubeProgrammer, option bytes) before flashing, otherwise the new code lands in the unused bank.
 
+## CAN gateway
+
+The CAN port (FDCAN1, classic CAN, 10 kbit/s to 1 Mbit/s) is forwarded over UDP in the format of [cannelloni](https://github.com/mguentner/cannelloni). Enable it on the web page (menu "CAN") and enter the peer's IP address. On a Linux peer:
+
+```
+sudo ip link add dev vcan0 type vcan && sudo ip link set up vcan0
+cannelloni -I vcan0 -R <bridge IP> -r 20000 -l 20000 -t 1000
+```
+
+`vcan0` then behaves like the CAN bus (`candump vcan0`, `cansend vcan0 123#11223344`). Acceptance filters for the direction CAN to network are set on the same page and applied without a restart (hardware filters: 28 standard, 8 extended). "Listen only" monitors a bus without acknowledging frames. Details: `Inc/CanGateway.hpp`, `Inc/Can.hpp`.
+
 ## Schematic
 
 ![alt text](HW-Doc/Etherbridge_PCB-MCU.svg "MCU Schematic")

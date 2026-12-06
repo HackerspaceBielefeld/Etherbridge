@@ -73,6 +73,9 @@ cmsis_headers = [
 "PLL?DIVR.PLL?Q" = { bias = -1, range = [1, 128], doc = "Q output divider (1..128)" }
 "PLL?DIVR.PLL?R" = { bias = -1, range = [1, 128], doc = "R output divider (1..128)" }
 
+# RCC_CCIPR5 (RM0481 11.8.33)
+"CCIPR5.FDCANSEL" = { enum = { HSE = 0, PLL1Q = 1, PLL2Q = 2 } }
+
 # --------------------------------------------------------------------------- #
 [TIM2]
 instances = ["TIM2", "TIM5"]   # 32-bit general-purpose timers; TIM3/TIM4 are 16 bit (other layout)
@@ -295,3 +298,27 @@ types   = { Channel = [0, 5], Channel2D = [6, 7] }
 # --------------------------------------------------------------------------- #
 # Debug support: peripheral freeze while the core is halted (RM0481 65)
 [DBGMCU]
+
+# --------------------------------------------------------------------------- #
+# FDCAN1/2 (RM0481 54). Message RAM (SRAMCAN) is not in the SVD, see Inc/Can.hpp.
+[FDCAN]
+instances = ["FDCAN", "FDCAN2"]
+names     = { FDCAN = "fdcan1" }
+header    = "fdcan"
+
+[FDCAN.registers]
+"IR" = { clear_on_write = "w1" }   # RM0481 54.4.15: all flags rc_w1
+
+[FDCAN.fields]
+# FDCAN_NBTP (RM0481 54.4.7): registers hold value-1
+"NBTP.NSJW"   = { bias = -1, range = [1, 128], doc = "Nominal resynchronization jump width in tq (1..128)" }
+"NBTP.NBRP"   = { bias = -1, range = [1, 512], doc = "Nominal bit rate prescaler: tq = value / fdcan_ker_ck (1..512)" }
+"NBTP.NTSEG1" = { bias = -1, range = [2, 256], doc = "Nominal time segment before the sample point in tq (PROP_SEG + PHASE_SEG1)" }
+"NBTP.NTSEG2" = { bias = -1, range = [1, 128], doc = "Nominal time segment after the sample point in tq (PHASE_SEG2)" }
+# FDCAN_RXGFC (RM0481 54.4.19)
+"RXGFC.ANFS"  = { enum = { Fifo0 = 0, Fifo1 = 1, Reject = 2 } }
+"RXGFC.ANFE"  = { enum = { Fifo0 = 0, Fifo1 = 1, Reject = 2 } }
+"RXGFC.LSS"   = { range = [0, 28] }
+"RXGFC.LSE"   = { range = [0, 8] }
+# FDCAN_TXBC (RM0481 54.4.26)
+"TXBC.TFQM"   = { enum = { Fifo = 0, Queue = 1 } }

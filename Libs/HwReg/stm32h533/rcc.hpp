@@ -175,6 +175,14 @@ enum class PLL3CFGR_PLL3VCOSEL_E : uint32_t
     Wide = 0,  ///< wide VCO range 192 to 836 MHz (default after reset)
     Medium = 1,  ///< medium VCO range 150 to 420 MHz
 };
+
+/// CCIPR5.FDCANSEL: FDCAN1 and FDCAN2 kernel clock source selection
+enum class CCIPR5_FDCANSEL_E : uint32_t
+{
+    HSE = 0,  ///< hse_ck selected as kernel clock (default after reset)
+    PLL1Q = 1,  ///< pll1_q_ck selected as kernel clock
+    PLL2Q = 2,  ///< pll2_q_ck selected as kernel clock
+};
 } // namespace Rcc_enums
 
 template<uintptr_t Base>
@@ -3196,10 +3204,13 @@ struct Rcc_
         struct CECSEL : hwreg::Field<CCIPR5, 0x000000c0u, uint32_t, hwreg::Access::ReadWrite> {};
 
         /// FDCAN1 and FDCAN2 kernel clock source selection
-        ///   0x0: hse_ck selected as kernel clock (default after reset)
-        ///   0x1: pll1_q_ck selected as kernel clock
-        ///   0x2: pll2_q_ck selected as kernel clock
-        struct FDCANSEL : hwreg::Field<CCIPR5, 0x00000300u, uint32_t, hwreg::Access::ReadWrite> {};
+        struct FDCANSEL : hwreg::Field<CCIPR5, 0x00000300u, Rcc_enums::CCIPR5_FDCANSEL_E, hwreg::Access::ReadWrite>
+        {
+            using E = Rcc_enums::CCIPR5_FDCANSEL_E;
+            static constexpr auto HSE = FDCANSEL::val(E::HSE);
+            static constexpr auto PLL1Q = FDCANSEL::val(E::PLL1Q);
+            static constexpr auto PLL2Q = FDCANSEL::val(E::PLL2Q);
+        };
 
         /// SAI1 kernel clock source selection
         ///   0x0: pll1_q_ck selected as kernel clock (default after reset)

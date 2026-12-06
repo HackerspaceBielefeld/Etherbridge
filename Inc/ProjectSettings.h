@@ -16,7 +16,7 @@
 // with every release: major.minor.patch, each 0..255.
 const uint8_t FIRMWARE_VERSION_MAJOR = 1;
 const uint8_t FIRMWARE_VERSION_MINOR = 0;
-const uint8_t FIRMWARE_VERSION_PATCH = 0;
+const uint8_t FIRMWARE_VERSION_PATCH = 2;
 const uint16_t HARDWARE_ID = 1;              // board revision the firmware is built for; an update for another one is refused
 
 /****** Firmware update (Ota.hpp) ******/
@@ -52,6 +52,14 @@ const uint16_t DEFAULT_RESPONSE_TIMEOUT = 500;   // Default Response Timeout (ms
 const uint8_t DEFAULT_ATTEMPTS = 3;                 // Default Attempts
 const uint16_t BROADCAST_DELAY = 200;    // Pause (ms) after a broadcast (address 0, no response), typical turnaround delay 100..200 ms
 
+/****** CAN Settings (cannelloni over UDP) ******/
+const bool DEFAULT_CAN_ENABLE = false;
+const bool DEFAULT_CAN_LISTEN_ONLY = false;
+const uint32_t DEFAULT_CAN_BITRATE = 500000;  // bit/s
+#define DEFAULT_CAN_REMOTE_IP   { 0, 0, 0, 0 }  // cannelloni peer (must be set before CAN can be enabled)
+const uint16_t DEFAULT_CAN_PORT = 20000;      // cannelloni default, local and remote
+const uint8_t DEFAULT_CAN_FLUSH_TIME = 2;     // ms
+
 /****** ADVANCED SETTINGS ******/
 const uint8_t MAX_QUEUE_REQUESTS = 10;      // slots of the request queue per bus (each holds a complete frame)
 const uint8_t MAX_CLIENT_REQUESTS = 5;      // slots one client (TCP connection or UDP address/port) may hold:
@@ -62,7 +70,7 @@ const uint16_t MODBUS_SIZE = 256;        // maximum size of a MODBUS RTU frame i
 
 const uint16_t TCP_RETRANSMISSION_TIMEOUT = 50;  // W5500 retransmission timeout (ms, RTR), not blocking
 const uint8_t TCP_RETRANSMISSION_COUNT = 3;      // W5500 retransmissions before TIMEOUT (RCR)
-const uint8_t MODBUS_TCP_CONNECTIONS = 4;        // W5500 sockets for Modbus TCP (8 in total: DHCP and Modbus UDP use one each, the rest stays free for HTTP)
+const uint8_t MODBUS_TCP_CONNECTIONS = 3;        // W5500 sockets for Modbus TCP (8 in total: DHCP, Modbus UDP and CAN use one each, HTTP two)
 const uint32_t DHCP_TIMEOUT = 60000;             // Time (ms) without DHCP lease before the static IP is used (DHCP keeps trying)
 
 #endif /* PROJECTSETTINGS_H_ */

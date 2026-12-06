@@ -5,7 +5,8 @@
 * @author   Fki
 * @date     06.12.2026
 *
-* @version  1.1 - Firmware update (Ota.hpp).
+* @version  1.2 - CAN gateway settings, filters and counters.
+*           1.1 - Firmware update (Ota.hpp).
 *           1.0 - Initial version.
 */
 
@@ -24,6 +25,8 @@
 #include "Flash.hpp"
 #include "ImageInfo.hpp"
 #include "Ota.hpp"
+#include "Can.hpp"
+#include "CanGateway.hpp"
 
 namespace
 {
@@ -254,6 +257,29 @@ const FormError * readForm(const char * body, uint16_t length, config_t & config
     if(!formValue(body, length, "frameDelay", v, sizeof(v)) || !parseUint(v, 255, frameDelay))
         return fail("frameDelay", "Delay 0 to 255 ms");
 
+    // CAN
+    uint32_t canEnable, canListenOnly, canBitrate, canLocalPort, canRemotePort, canFlushTime;
+    Net::Ip4 canRemoteIp;
+    if(!formValue(body, length, "canEnable", v, sizeof(v)) || !parseUint(v, 1, canEnable))
+        return fail("canEnable", "CAN: 0 or 1 expected");
+    if(!formValue(body, length, "canListenOnly", v, sizeof(v)) || !parseUint(v, 1, canListenOnly))
+        return fail("canListenOnly", "Listen only: 0 or 1 expected");
+    if(!formValue(body, length, "canBitrate", v, sizeof(v)) || !parseUint(v, 1'000'000, canBitrate)
+       || !Can::bitrateValid(canBitrate))
+        return fail("canBitrate", "CAN bit rate not supported");
+    if(!formValue(body, length, "canRemoteIp", v, sizeof(v)) || !parseIp(v, canRemoteIp))
+        return fail("canRemoteIp", "Invalid IP address");
+    if(canEnable == 1 && (canRemoteIp.octets[0] == 0 || canRemoteIp.octets[0] == 127 || canRemoteIp.octets[0] >= 224))
+        return fail("canRemoteIp", "Peer address required (unicast)");
+    if(!formValue(body, length, "canLocalPort", v, sizeof(v)) || !parseUint(v, 65535, canLocalPort) || canLocalPort == 0)
+        return fail("canLocalPort", "UDP port 1 to 65535");
+    if(canLocalPort == udpPort)
+        return fail("canLocalPort", "UDP port is used by Modbus UDP");
+    if(!formValue(body, length, "canRemotePort", v, sizeof(v)) || !parseUint(v, 65535, canRemotePort) || canRemotePort == 0)
+        return fail("canRemotePort", "UDP port 1 to 65535");
+    if(!formValue(body, length, "canFlushTime", v, sizeof(v)) || !parseUint(v, 100, canFlushTime) || canFlushTime == 0)
+        return fail("canFlushTime", "Collect time 1 to 100 ms");
+
     std::memcpy(config.ip, ip.octets.data(), 4);
     std::memcpy(config.subnet, subnet.octets.data(), 4);
     std::memcpy(config.gateway, gateway.octets.data(), 4);
@@ -267,6 +293,13 @@ const FormError * readForm(const char * body, uint16_t length, config_t & config
     config.serialTimeout = static_cast<uint16_t>(responseTimeout);
     config.serialAttempts = static_cast<uint8_t>(attempts);
     config.frameDelay = static_cast<uint8_t>(frameDelay);
+    config.canEnable = (canEnable == 1);
+    config.canListenOnly = (canListenOnly == 1);
+    config.canBitrate = canBitrate;
+    std::memcpy(config.canRemoteIp, canRemoteIp.octets.data(), 4);
+    config.canLocalPort = static_cast<uint16_t>(canLocalPort);
+    config.canRemotePort = static_cast<uint16_t>(canRemotePort);
+    config.canFlushTime = static_cast<uint8_t>(canFlushTime);
     return nullptr;
 }
 
@@ -352,6 +385,13 @@ void configJson(Net::HttpResponse & res)
     jsonUint(res, "responseTimeout", c.serialTimeout);
     jsonUint(res, "attempts", c.serialAttempts);
     jsonUint(res, "frameDelay", c.frameDelay);
+    jsonBool(res, "canEnable", c.canEnable);
+    jsonBool(res, "canListenOnly", c.canListenOnly);
+    jsonUint(res, "canBitrate", c.canBitrate);
+    jsonIp(res, "canRemoteIp", toIp(c.canRemoteIp));
+    jsonUint(res, "canLocalPort", c.canLocalPort);
+    jsonUint(res, "canRemotePort", c.canRemotePort);
+    jsonUint(res, "canFlushTime", c.canFlushTime);
     jsonUint(res, "dhcpTimeout", DHCP_TIMEOUT / 1000);
     currentJson(res);
     res.print("}");
@@ -373,6 +413,42 @@ void updateUptime()
         uptimeMark += 1000;
         uptimeSeconds++;
     }
+}
+
+/**
+ * "can":{...} - CAN gateway (no trailing comma):
+ *   state          stopped, active, warning, passive, busOff
+ *   tec, rec       transmit / receive error counter
+ *   rx             frames accepted by the filters
+ *   rxLost         frames lost (Rx FIFO or ring buffer full, datagram not sent)
+ *   tx             frames passed to the controller
+ *   txDropped      frames from the network not sent (buffer full, listen only)
+ *   busOff         bus-off events
+ *   datagramsIn/Out, invalid (malformed datagrams), foreign (other sender),
+ *   unsupported    CAN FD / error frames from the peer
+ */
+void canJson(Net::HttpResponse & res)
+{
+    static const char * const states[] = {"stopped", "active", "warning", "passive", "busOff"};
+    const Can::Stats & c = Can::stats();
+    const CanGateway::Stats & g = CanGateway::stats();
+    res.print("\"can\":{\"state\":\"");
+    res.print(states[static_cast<uint8_t>(Can::state())]);
+    res.print("\",");
+    jsonUint(res, "tec", Can::txErrorCount());
+    jsonUint(res, "rec", Can::rxErrorCount());
+    jsonUint(res, "rx", c.rxFrames);
+    jsonUint(res, "rxLost", c.rxLost + g.sendLost);
+    jsonUint(res, "tx", c.txFrames);
+    jsonUint(res, "txDropped", c.txDropped);
+    jsonUint(res, "busOff", c.busOff);
+    jsonUint(res, "datagramsIn", g.datagramsIn);
+    jsonUint(res, "datagramsOut", g.datagramsOut);
+    jsonUint(res, "invalid", g.invalid);
+    jsonUint(res, "foreign", g.foreign);
+    res.print("\"unsupported\":");
+    res.print(g.unsupported);
+    res.print("}");
 }
 
 /**
@@ -405,7 +481,9 @@ void statusJson(Net::HttpResponse & res)
     jsonUint(res, "invalidRequest", data.errorCnt[ERROR_TCP]);
     res.print("\"overload\":");
     res.print(data.errorCnt[SLAVE_ERROR_0A]);
-    res.print("}}");
+    res.print("},");
+    canJson(res);
+    res.print("}");
 }
 
 /// POST /api/counters/reset: clears all Modbus counters (not the uptime).
@@ -416,8 +494,194 @@ void resetCounters(Net::HttpResponse & res)
     {
         c = 0;
     }
+    CanGateway::resetStats();
     countersResetAt = uptimeSeconds;
     res.setContentType("application/json");
+    res.print("{\"ok\":true}");
+}
+
+// ---- CAN filters -----------------------------------------------------------------
+
+/**
+ * Text format of GET/POST /api/can/filters, one item per line ('\n' or "\r\n"):
+ *   std=accept|reject      standard frames matching no filter
+ *   ext=accept|reject      extended frames matching no filter
+ *   remote=accept|reject   remote frames (reject: all, before the filters)
+ *   <S|E> <M|R|D> <A|R> <id1> <id2>
+ *       S/E standard/extended, M mask (id2 = mask), R range id1..id2,
+ *       D two IDs, A accept / R reject, IDs hexadecimal
+ * Filters in the order of evaluation (per frame type, first match decides).
+ */
+void canFiltersText(Net::HttpResponse & res)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    auto printHex = [&](uint32_t v)
+    {
+        char s[9];
+        uint8_t n = 0;
+        do
+        {
+            s[n++] = hex[v & 0x0Fu];
+            v >>= 4;
+        } while(v != 0);
+        char out[9];
+        for(uint8_t i = 0; i < n; i++)
+        {
+            out[i] = s[n - 1 - i];
+        }
+        res.print(out, n);
+    };
+
+    const Can::FilterSet & f = CanGateway::filters();
+    res.setContentType("text/plain");
+    res.print(f.rejectStd ? "std=reject\n" : "std=accept\n");
+    res.print(f.rejectExt ? "ext=reject\n" : "ext=accept\n");
+    res.print(f.rejectRemote ? "remote=reject\n" : "remote=accept\n");
+    for(uint8_t i = 0; i < f.count; i++)
+    {
+        const Can::Filter & x = f.filters[i];
+        res.print(x.extended ? "E " : "S ");
+        res.print(x.type == Can::Filter::Type::Mask ? "M " : x.type == Can::Filter::Type::Range ? "R " : "D ");
+        res.print(x.reject ? "R " : "A ");
+        printHex(x.id1);
+        res.print(" ");
+        printHex(x.id2);
+        res.print("\n");
+    }
+}
+
+/// Hexadecimal number up to 8 digits.
+bool parseHexId(const char * s, size_t n, uint32_t & value)
+{
+    if(n == 0 || n > 8)
+    {
+        return false;
+    }
+    uint32_t v = 0;
+    for(size_t i = 0; i < n; i++)
+    {
+        const int d = hexDigit(s[i]);
+        if(d < 0)
+        {
+            return false;
+        }
+        v = (v << 4) | static_cast<uint32_t>(d);
+    }
+    value = v;
+    return true;
+}
+
+/// Parses the text format of canFiltersText(). Returns 0 on success,
+/// otherwise the number of the faulty line (1 = first).
+uint16_t parseCanFilters(const char * body, uint16_t length, Can::FilterSet & set)
+{
+    set = Can::FilterSet{false, false, false, 0, {}};
+    uint16_t lineNo = 0;
+    const char * end = body + length;
+    for(const char * line = body; line < end; )
+    {
+        const char * eol = static_cast<const char *>(std::memchr(line, '\n', static_cast<size_t>(end - line)));
+        if(eol == nullptr)
+        {
+            eol = end;
+        }
+        lineNo++;
+
+        // Split into up to 5 tokens
+        const char * tok[5];
+        size_t len[5];
+        uint8_t n = 0;
+        const char * p = line;
+        while(p < eol)
+        {
+            while(p < eol && (*p == ' ' || *p == '\t' || *p == '\r'))
+            {
+                p++;
+            }
+            if(p >= eol)
+            {
+                break;
+            }
+            if(n == 5)
+            {
+                return lineNo;              // too many tokens
+            }
+            tok[n] = p;
+            while(p < eol && *p != ' ' && *p != '\t' && *p != '\r')
+            {
+                p++;
+            }
+            len[n] = static_cast<size_t>(p - tok[n]);
+            n++;
+        }
+        line = eol + 1;
+
+        auto is = [&](uint8_t i, const char * s) { return len[i] == std::strlen(s) && std::memcmp(tok[i], s, len[i]) == 0; };
+        if(n == 0)
+        {
+            continue;                       // empty line
+        }
+        if(n == 1)
+        {
+            if(is(0, "std=accept") || is(0, "std=reject"))
+                set.rejectStd = is(0, "std=reject");
+            else if(is(0, "ext=accept") || is(0, "ext=reject"))
+                set.rejectExt = is(0, "ext=reject");
+            else if(is(0, "remote=accept") || is(0, "remote=reject"))
+                set.rejectRemote = is(0, "remote=reject");
+            else
+                return lineNo;
+            continue;
+        }
+        if(n != 5 || set.count >= Can::maxFilters)
+        {
+            return lineNo;
+        }
+        Can::Filter & f = set.filters[set.count];
+        if(!(is(0, "S") || is(0, "E")) || !(is(1, "M") || is(1, "R") || is(1, "D")) || !(is(2, "A") || is(2, "R"))
+           || !parseHexId(tok[3], len[3], f.id1) || !parseHexId(tok[4], len[4], f.id2))
+        {
+            return lineNo;
+        }
+        f.extended = is(0, "E");
+        f.type = is(1, "M") ? Can::Filter::Type::Mask : is(1, "R") ? Can::Filter::Type::Range : Can::Filter::Type::Dual;
+        f.reject = is(2, "R");
+        if(!Can::valid(f))
+        {
+            return lineNo;
+        }
+        set.count++;
+    }
+    return 0;
+}
+
+void postCanFilters(const Net::HttpRequest & req, Net::HttpResponse & res)
+{
+    res.setContentType("application/json");
+    static Can::FilterSet set;          // 450 bytes, not on the stack
+    const uint16_t line = parseCanFilters(req.body, req.bodyLength, set);
+    if(line != 0)
+    {
+        res.setStatus(400);
+        res.print("{\"ok\":false,\"line\":");
+        res.print(line);
+        res.print(",\"error\":\"Invalid filter in line ");
+        res.print(line);
+        res.print("\"}");
+        return;
+    }
+    if(!Can::valid(set))
+    {
+        res.setStatus(400);
+        res.print("{\"ok\":false,\"line\":0,\"error\":\"At most 28 standard and 8 extended filters\"}");
+        return;
+    }
+    if(!CanGateway::setFilters(set))
+    {
+        res.setStatus(500);
+        res.print("{\"ok\":false,\"line\":0,\"error\":\"EEPROM write failed\"}");
+        return;
+    }
     res.print("{\"ok\":true}");
 }
 
@@ -628,6 +892,22 @@ public:
                     Ota::abortUpload();
                 }
                 otaResult(res, uploadResult);
+            }
+        }
+        else if(req.pathIs("/api/can/filters"))
+        {
+            if(req.method == Method::Get)
+            {
+                canFiltersText(res);
+            }
+            else if(req.method == Method::Post)
+            {
+                postCanFilters(req, res);
+            }
+            else
+            {
+                res.setStatus(405);
+                res.print("Method Not Allowed");
             }
         }
         else if(req.pathIs("/api/firmware/confirm"))

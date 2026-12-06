@@ -31,6 +31,14 @@ typedef struct {
 	uint32_t baudrate;        // RS485 line (layout version 2)
 	RS485Line::Parity parity;
 	RS485Line::StopBits stopBits;
+	// CAN gateway (layout version 4); the acceptance filters are in CanFilterStore
+	bool canEnable;
+	bool canListenOnly;       // bus monitoring: no acknowledge, no transmission
+	uint32_t canBitrate;      // bit/s
+	uint8_t canRemoteIp[4];   // cannelloni peer: frames are sent there, only its datagrams are accepted
+	uint16_t canLocalPort;
+	uint16_t canRemotePort;
+	uint8_t canFlushTime;     // ms a received frame may wait for more frames before the datagram is sent
 } config_t;
 
 enum status_t : uint8_t {
@@ -68,6 +76,13 @@ const config_t DEFAULT_CONFIG = {
 	DEFAULT_BAUDRATE,
 	DEFAULT_PARITY,
 	DEFAULT_STOP_BITS,
+	DEFAULT_CAN_ENABLE,
+	DEFAULT_CAN_LISTEN_ONLY,
+	DEFAULT_CAN_BITRATE,
+	DEFAULT_CAN_REMOTE_IP,
+	DEFAULT_CAN_PORT,
+	DEFAULT_CAN_PORT,
+	DEFAULT_CAN_FLUSH_TIME,
 };
 
 extern data_t data;

@@ -34,6 +34,7 @@ using nvic = hw::nvic;
 // Registers per 32 interrupts (ISER0 = interrupts 0..31, ...)
 using Iser = std::tuple<nvic::ISER0, nvic::ISER1, nvic::ISER2, nvic::ISER3, nvic::ISER4>;
 using Icer = std::tuple<nvic::ICER0, nvic::ICER1, nvic::ICER2, nvic::ICER3, nvic::ICER4>;
+using Ispr = std::tuple<nvic::ISPR0, nvic::ISPR1, nvic::ISPR2, nvic::ISPR3, nvic::ISPR4>;
 using Icpr = std::tuple<nvic::ICPR0, nvic::ICPR1, nvic::ICPR2, nvic::ICPR3, nvic::ICPR4>;
 
 // Priority registers per 4 interrupts (IPR0 = interrupts 0..3, ...)
@@ -76,6 +77,16 @@ inline void disable(void)
     hwreg::write(R::CLRENA::val(detail::bit<irq>));
     __DSB();
     __ISB();
+}
+
+/// Sets an interrupt pending (NVIC_ISPRn): its handler runs as soon as the
+/// priority allows, e.g. to continue work of the handler from the main loop.
+template<IRQn_Type irq>
+inline void setPending(void)
+{
+    detail::checkIrq<irq>();
+    using R = std::tuple_element_t<irq / 32, detail::Ispr>;
+    hwreg::write(R::SETPEND::val(detail::bit<irq>));         // zeros have no effect
 }
 
 /// Clears a pending interrupt (NVIC_ICPRn).

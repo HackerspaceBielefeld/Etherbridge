@@ -25,7 +25,8 @@
 * @author   Fki
 * @date     06.12.2026
 *
-* @version  1.1 - Layout version 3: header with size, forward compatible.
+* @version  1.2 - Layout version 4: CAN gateway settings.
+*           1.1 - Layout version 3: header with size, forward compatible.
 *           1.0 - Initial version.
 */
 #ifndef CONFIGSTORE_HPP_
@@ -37,7 +38,7 @@
 namespace ConfigStore
 {
 
-constexpr uint16_t layoutVersion = 3;
+constexpr uint16_t layoutVersion = 4;
 
 /// EEPROM bytes 0 .. areaSize-1 belong to the configuration block (it may
 /// grow up to this size in later versions).

@@ -5,7 +5,8 @@
 * @author   Fki
 * @date     06.12.2026
 *
-* @version  1.2 - Layout version 3 (header with size, forward compatible),
+* @version  1.3 - Layout version 4 (CAN), sizes of older config_t layouts.
+*           1.2 - Layout version 3 (header with size, forward compatible),
 *                 versions 1 and 2 are migrated.
 *           1.1 - Layout version 2 (RS485 line settings), version 1 is migrated.
 *           1.0 - Initial version.
@@ -98,6 +99,22 @@ static_assert(offsetof(config_t, baudrate) == offsetof(ConfigV2, baudrate)
            && offsetof(config_t, stopBits) == offsetof(ConfigV2, stopBits),
               "config_t must begin with the fields of layout version 2");
 
+/**
+ * Bytes of config_t that hold fields in the given layout version (3 and
+ * later). Copying more of an older block would take its padding bytes for
+ * fields added later. Newer versions than this firmware: all of config_t.
+ */
+size_t configBytes(uint16_t version)
+{
+    switch(version)
+    {
+        case 3:  return offsetof(ConfigV2, stopBits) + sizeof(ConfigV2::stopBits);
+        default: return sizeof(config_t);
+    }
+}
+static_assert(offsetof(config_t, canEnable) == offsetof(ConfigV2, stopBits) + sizeof(ConfigV2::stopBits),
+              "the fields of layout version 4 must follow those of version 3");
+
 template<typename B>
 bool readOldBlock(B & b, uint16_t version)
 {
@@ -149,7 +166,7 @@ bool readBlock(config_t & config, uint8_t mac[6], uint16_t & version)
     // Fields behind the stored part keep their defaults; of a newer block
     // only the known part is taken.
     config = DEFAULT_CONFIG;
-    const size_t stored = std::min<size_t>(h.size - offsetof(Block, config), sizeof(config_t));
+    const size_t stored = std::min<size_t>(h.size - offsetof(Block, config), configBytes(h.version));
     std::memcpy(&config, &u.raw[offsetof(Block, config)], stored);
     std::memcpy(mac, u.block.mac, sizeof(u.block.mac));
     version = h.version;
@@ -173,7 +190,7 @@ bool load(config_t & config, uint8_t mac[6])
     if(readOldBlock(v2, 2))
     {
         config = DEFAULT_CONFIG;
-        std::memcpy(&config, &v2.config, sizeof(v2.config));
+        std::memcpy(&config, &v2.config, configBytes(3));    // layout 2 = layout 3 fields, without padding
         std::memcpy(mac, v2.mac, sizeof(v2.mac));
         save(config, mac);
         return true;

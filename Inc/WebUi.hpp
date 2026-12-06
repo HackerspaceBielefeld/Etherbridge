@@ -15,11 +15,14 @@
 *                                       file (8 hex digits); then the device restarts
 *           POST /api/firmware/confirm  accepts the firmware on trial
 *           POST /api/firmware/revert   switches to the firmware in the other bank
+*           GET  /api/can/filters       CAN acceptance filters (text, see canFiltersText())
+*           POST /api/can/filters       new filters in the same format, applied at once
 *
 * @author   Fki
 * @date     06.12.2026
 *
-* @version  1.1 - Firmware update (Ota.hpp).
+* @version  1.2 - CAN gateway settings, filters and counters.
+*           1.1 - Firmware update (Ota.hpp).
 *           1.0 - Initial version.
 */
 #ifndef WEBUI_HPP_

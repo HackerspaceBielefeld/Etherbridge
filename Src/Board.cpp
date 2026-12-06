@@ -16,6 +16,7 @@
 #include "Eeprom93LC86.hpp"
 #include "Mpu.hpp"
 #include "Watchdog.hpp"
+#include "Can.hpp"
 
 uint32_t SYS_uid[3];
 
@@ -50,7 +51,8 @@ static void enableApb1Clocks(void)
     hwreg::modify(rcc::APB1LRSTR::SPI3RST::Set | rcc::APB1LRSTR::USART2RST::Set);
     hwreg::modify(rcc::APB1LRSTR::SPI3RST::Clr | rcc::APB1LRSTR::USART2RST::Clr);
 
-    //Enable FDCAN1+2
+    //Enable FDCAN1+2, kernel clock HSE (25 MHz, see Can.hpp)
+    hwreg::modify(rcc::CCIPR5::FDCANSEL::HSE);
     hwreg::modify(rcc::APB1HENR::FDCANEN::Set);
     hwreg::modify(rcc::APB1HRSTR::FDCANRST::Set);
     hwreg::modify(rcc::APB1HRSTR::FDCANRST::Clr);
@@ -151,6 +153,10 @@ void BRD_init(void)
     // is loaded; until then it has no interrupt enabled.
     Nvic::setPriority<USART2_IRQn, 0>();
     Nvic::enable<USART2_IRQn>();
+
+    // CAN: below the RS485 end of frame; enabled by Can::start(). The Rx FIFO
+    // holds 3 frames (about 330 us at 1 Mbit/s).
+    Nvic::setPriority<FDCAN1_IT0_IRQn, 1>();
 }
 
 
@@ -198,4 +204,9 @@ extern "C" void SysTick_Handler(void)
 extern "C" void USART2_IRQHandler(void)
 {
     modbus.handler();
+}
+
+extern "C" void FDCAN1_IT0_IRQHandler(void)
+{
+    Can::handler();
 }
