@@ -10,7 +10,6 @@
 #include "SystemClocks.hpp"
 #include "BoardPins.hpp"
 #include "BoardConfig.hpp"
-#include "BitsAndFields.hpp"
 #include "SysTick.h"
 #include "FastIo.hpp"
 #include "Eeprom93LC86.hpp"
@@ -59,10 +58,7 @@ static void enableApb2Clocks(void)
 
 static void enableMCO1Clk(void)
 {
-    uint32_t rccReg = RCC->CFGR1;
-    rccReg = BitsAndFields::writeBits(rccReg, MCO1Config::clockSrc, MCO1Config::clockSrcFieldWidth, RCC_CFGR1_MCO1SEL_Pos);
-    rccReg = BitsAndFields::writeBits(rccReg, MCO1Config::prescaler, MCO1Config::prescalerFieldWidth, RCC_CFGR1_MCO1PRE_Pos);
-    RCC->CFGR1 = rccReg;
+    hwreg::modify(MCO1Config::config);
 }
 
 static void initTim2ForMicroSecs(TIM_TypeDef * const microTim)

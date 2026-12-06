@@ -1,0 +1,57 @@
+# Overlay for svd2hwreg.py - STM32H533
+#
+# Regenerate after changes:
+#     py Tools/HwReg/svd2hwreg.py Tools/HwReg/stm32h533.toml
+#
+# Every top-level table except [device] is an SVD peripheral that gets its own
+# header. Below it:
+#   name                     instance name in C++ (default: lower-case SVD name)
+#   [X.registers] "REG"      clear_on_write = true   -> register has rc_w0/rc_w1 flags,
+#                                                       modify() is rejected at compile time
+#   [X.fields] "REG.FIELD"   enum  = { Name = value, ... }   readable enum + ready-made constants
+#                            range = [lo, hi]                allowed LOGICAL values
+#                            even  = true                    only even logical values
+#                            bias  = n                       raw = logical + n (e.g. -1 for N-1 encoding)
+#                            doc   = "..."                   replaces the SVD description
+# Keys may contain shell wildcards (*, ?, [12]). Exact keys win over wildcards.
+# All values are taken from RM0481 Rev 2 and DS14539 Rev 2 - cite the source when adding.
+
+[device]
+svd       = "svd/STM32H533.svd"
+out_dir   = "../../Common/HwReg/stm32h533"
+namespace = "hw"
+cmsis_headers = [
+    "../../Libs/CMSIS/Device/Include/stm32h533xx.h",
+    "../../Libs/CMSIS/Core/Include/core_cm33.h",
+]
+
+# --------------------------------------------------------------------------- #
+[RCC]
+
+[RCC.fields]
+# RCC_CR (RM0481 11.8.1)
+"CR.HSIDIV" = { enum = { Div1 = 0, Div2 = 1, Div4 = 2, Div8 = 3 } }
+"CR.HSEEXT" = { enum = { Analog = 0, Digital = 1 } }
+
+# RCC_CFGR1 (RM0481 11.8.6) - SVD enum lacks SWS = 0 (HSI)
+"CFGR1.SW"      = { enum = { HSI = 0, CSI = 1, HSE = 2, PLL1 = 3 } }
+"CFGR1.SWS"     = { enum = { HSI = 0, CSI = 1, HSE = 2, PLL1 = 3 } }
+"CFGR1.MCO1SEL" = { enum = { HSI = 0, LSE = 1, HSE = 2, PLL1Q = 3, HSI48 = 4 } }
+"CFGR1.MCO?PRE" = { range = [1, 15], doc = "MCO prescaler: division factor 1..15 (0 = output disabled)" }
+
+# RCC_CFGR2 (RM0481 11.8.7) - SVD enum lacks the /1 values
+"CFGR2.HPRE"    = { enum = { Div1 = 0, Div2 = 8, Div4 = 9, Div8 = 10, Div16 = 11, Div64 = 12, Div128 = 13, Div256 = 14, Div512 = 15 } }
+"CFGR2.PPRE?"   = { enum = { Div1 = 0, Div2 = 4, Div4 = 5, Div8 = 6, Div16 = 7 } }
+
+# RCC_PLLxCFGR (RM0481 11.8.8)
+"PLL?CFGR.PLL?SRC"    = { enum = { None = 0, HSI = 1, CSI = 2, HSE = 3 } }
+"PLL?CFGR.PLL?RGE"    = { enum = { MHz1_2 = 0, MHz2_4 = 1, MHz4_8 = 2, MHz8_16 = 3 } }
+"PLL?CFGR.PLL?VCOSEL" = { enum = { Wide = 0, Medium = 1 } }
+"PLL?CFGR.PLL?M"      = { range = [1, 63], doc = "PLL reference prescaler M: division factor 1..63 (0 = PLL off, set via reset value)" }
+
+# RCC_PLLxDIVR (RM0481 11.8.10) - registers hold factor-1
+"PLL?DIVR.PLL?N" = { bias = -1, range = [4, 512], doc = "VCO multiplication factor N (4..512)" }
+"PLL?DIVR.PLL?P" = { bias = -1, range = [1, 128], doc = "P output divider (1..128)" }
+"PLL1DIVR.PLL1P" = { bias = -1, range = [2, 128], even = true, doc = "P output divider (2..128, even only - RM0481: odd factors not allowed)" }
+"PLL?DIVR.PLL?Q" = { bias = -1, range = [1, 128], doc = "Q output divider (1..128)" }
+"PLL?DIVR.PLL?R" = { bias = -1, range = [1, 128], doc = "R output divider (1..128)" }

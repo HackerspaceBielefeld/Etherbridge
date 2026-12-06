@@ -18,7 +18,7 @@
 #include "SystemClocks.hpp"
 #include "MyH5_Pwr.hpp"
 #include "BoardConfig.hpp"
-#include "BitsAndFields.hpp"
+#include "HwReg/stm32h533/rcc.hpp"
 
 #include "stm32h5xx.h"
 
@@ -65,37 +65,27 @@ void SysClk_setup250MHz(void)
 
     setFlashConfig();
 
-    //Setting prescaler for AHB and APB busses (AHB1, APB1, APB2, APB3)
-    //Set all prescalers to 1, since all busses are capable of handling 250MHz
-    //See RefMan, p.488
-    RCC->CFGR2 = 0;
+    using rcc = hw::rcc;
 
-    //Enable HSE
-    RCC->CR |= HseConfig::bypass | HseConfig::extClkType;
-    RCC->CR |= RCC_CR_HSEON;
-    while(!(RCC->CR & RCC_CR_HSERDY));
+    //Bus prescalers (AHB, APB1, APB2, APB3), see BusConfig
+    hwreg::write(BusConfig::prescalers);
 
-    //Configure PLL
-    //all output prescalers will be set to /2, multiplier will be set to 125, see RefMan, p.496
-    constexpr uint32_t divReg = PllConfig::P_OutputDivider | PllConfig::Q_OutputDivider | PllConfig::R_OutputDivider
-							  | PllConfig::vcoMulti;
-    RCC->PLL1DIVR = divReg;
+    //Enable HSE. Bypass and digital mode must be configured while HSE is off.
+    hwreg::modify(HseConfig::mode);
+    hwreg::modify(rcc::CR::HSEON::Set);
+    hwreg::waitUntil(rcc::CR::HSERDY::Set);
 
-    //Enable PLL-output P, set input divider to 6, select input frequency range 4 - 8 MHz and HSE as clock source
-    constexpr uint32_t pllCfgr = PllConfig::P_OutputEnable | PllConfig::Q_OutputEnable | PllConfig::R_OutputEnable
-							   | PllConfig::prescaler | PllConfig::vcoRangeSelector | PllConfig::inputClkRange 
-						       | PllConfig::pllSrc;
-    RCC->PLL1CFGR = pllCfgr;
+    //Configure PLL1 (only writable while PLL1 is off), see PllConfig
+    hwreg::write(PllConfig::divr);
+    hwreg::write(PllConfig::cfgr);
 
     //Switch on PLL1
-    RCC->CR |= RCC_CR_PLL1ON;
-    while(!(RCC->CR & RCC_CR_PLL1RDY));
+    hwreg::modify(rcc::CR::PLL1ON::Set);
+    hwreg::waitUntil(rcc::CR::PLL1RDY::Set);
 
     //Perform system clock switch
-    uint32_t tmpCfgReg = RCC->CFGR1;
-    tmpCfgReg = BitsAndFields::writeBitField(tmpCfgReg, 3, 2, RCC_CFGR1_SW_Pos);
-    RCC->CFGR1 = tmpCfgReg;
-    while(((RCC->CFGR1 & RCC_CFGR1_SWS) >> RCC_CFGR1_SWS_Pos) != 3);
+    hwreg::modify(rcc::CFGR1::SW::PLL1);
+    hwreg::waitUntil(rcc::CFGR1::SWS::PLL1);
 
     SystemCoreClockUpdate();
     //Done

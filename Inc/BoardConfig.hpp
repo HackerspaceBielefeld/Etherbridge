@@ -9,7 +9,7 @@
 #define BOARDCONFIG_HPP_
 
 #include <cstdint>
-#include "BitsAndFields.hpp"
+#include "HwReg/stm32h533/rcc.hpp"
 #include "stm32h5xx.h"
 #include "SPI_Master.h"
 #include "BoardPins.hpp"
@@ -33,51 +33,80 @@ constexpr uint32_t hitmon = ICACHE_CR_HITMEN;
 constexpr uint32_t enable = ICACHE_CR_EN;
 }
 
+/*
+ * Clock configuration. All values are checked at compile time: the register
+ * fields by HwReg (Tools/HwReg/stm32h533.toml), the frequencies below against
+ * the limits of DS14539 Rev 2.
+ */
 namespace HseConfig
 {
-constexpr uint32_t value = 25000000;         //25MHz
-constexpr uint32_t bypass = RCC_CR_HSEBYP;   //External clock source, NOT Crystal!
-constexpr uint32_t extClkType = 0;           //0 = analog mode, 1 = digital mode
+using rcc = hw::rcc;
+
+// SX2M25.000M20F30TNN: 25 MHz oscillator with CMOS output (VOH >= 0.9 VDD,
+// VOL <= 0.1 VDD) -> bypass the crystal driver and use the digital input.
+// Must match HSE_VALUE in system_stm32h5xx.c (used by SystemCoreClockUpdate).
+constexpr uint32_t frequency = 25'000'000;
+constexpr auto mode = rcc::CR::HSEBYP::Set | rcc::CR::HSEEXT::Digital;
 }
 
-//Configuration for PLL 1. See Reference Manual for further details.
+// PLL1: f_ref = HSE / M, f_vco = f_ref * N, f_P = f_vco / P, f_Q = f_vco / Q
 namespace PllConfig
 {
-//For details regarding pll configuration, see RefMan, p.460
-constexpr uint8_t preDivFactor = 20;    //25MHz / 20 = 1,25MHz
-constexpr uint8_t postDivFactor = 1;    //Output divider = 1
-constexpr uint8_t postDivFactorSPI = 2; //Output divider = 2 for SPI
-constexpr uint16_t multFactor = 200;    //VCO multiplier = 200; 200 + 1,25MHz = 250MHz
-constexpr uint8_t clkSrcHSE = 3;        //Clock Source = HSE
+using rcc = hw::rcc;
 
-constexpr uint8_t preDivFieldWidth = 6;
-constexpr uint8_t divFieldWidth = 7;
-constexpr uint8_t multFieldWidth = 9;
-constexpr uint8_t clkSrcFieldWidth = 2;
+constexpr uint32_t M = 5;    // 25 MHz / 5   =   5 MHz reference
+constexpr uint32_t N = 100;  //  5 MHz * 100 = 500 MHz VCO
+constexpr uint32_t P = 2;    // 500 MHz / 2  = 250 MHz system clock
+constexpr uint32_t Q = 4;    // 500 MHz / 4  = 125 MHz SPI1/SPI3 kernel clock (SPIxSEL = pll1_q_ck)
 
-//No output division
-constexpr uint32_t P_OutputDivider = BitsAndFields::writeBits(0, postDivFactor-1, divFieldWidth, RCC_PLL1DIVR_PLL1P_Pos);
-constexpr uint32_t Q_OutputDivider = BitsAndFields::writeBits(0, postDivFactorSPI-1, divFieldWidth, RCC_PLL1DIVR_PLL1Q_Pos);
-constexpr uint32_t R_OutputDivider = BitsAndFields::writeBits(0, postDivFactor-1, divFieldWidth, RCC_PLL1DIVR_PLL1R_Pos);
-//VCO multiplier = 200 * 1,25MHz = 250MHz
-constexpr uint32_t vcoMulti = BitsAndFields::writeBits(0, multFactor-1, multFieldWidth, RCC_PLL1DIVR_PLL1N_Pos);
-//Only Output P is enabled
-constexpr uint32_t P_OutputEnable = RCC_PLL1CFGR_PLL1PEN;
-constexpr uint32_t Q_OutputEnable = RCC_PLL1CFGR_PLL1QEN; //SPI kernel clock
-constexpr uint32_t R_OutputEnable = 0;
-constexpr uint32_t prescaler = BitsAndFields::writeBits(0, preDivFactor, preDivFieldWidth, RCC_PLL1CFGR_PLL1M_Pos); //(1,25MHz Input Clk)
-constexpr uint32_t vcoRangeSelector = RCC_PLL1CFGR_PLL1VCOSEL_Pos; //medium VCO range (150 - 420MHz)
-constexpr uint32_t inputClkRange = 0; //1 - 2 MHz
-constexpr uint32_t pllSrc = BitsAndFields::writeBits(0, clkSrcHSE, clkSrcFieldWidth, RCC_PLL1CFGR_PLL1SRC_Pos);
+constexpr uint32_t refFrequency = HseConfig::frequency / M;
+constexpr uint32_t vcoFrequency = refFrequency * N;
+constexpr uint32_t sysFrequency = vcoFrequency / P;
+constexpr uint32_t spiKernelFrequency = vcoFrequency / Q;
+
+// DS14539 Rev 2, Table 47 (wide VCO range) and product limit (VOS0)
+static_assert(HseConfig::frequency % M == 0, "PLL1 reference must be an integer frequency");
+static_assert(refFrequency >= 2'000'000 && refFrequency <= 16'000'000, "PLL1 input must be 2..16 MHz in wide VCO range");
+static_assert(vcoFrequency >= 128'000'000 && vcoFrequency <= 560'000'000, "PLL1 VCO must be 128..560 MHz");
+static_assert(sysFrequency <= 250'000'000, "System clock exceeds 250 MHz (VOS0)");
+static_assert(vcoFrequency % P == 0 && vcoFrequency % Q == 0, "PLL1 outputs must be integer frequencies");
+
+// RM0481 PLL1RGE: input frequency range of the PLL
+HWREG_CONSTEVAL rcc::PLL1CFGR::PLL1RGE::E inputRange(uint32_t hz)
+{
+    using E = rcc::PLL1CFGR::PLL1RGE::E;
+    return hz < 2'000'000 ? E::MHz1_2 : hz < 4'000'000 ? E::MHz2_4 : hz < 8'000'000 ? E::MHz4_8 : E::MHz8_16;
 }
 
+constexpr auto cfgr = rcc::PLL1CFGR::PLL1SRC::HSE
+                    | rcc::PLL1CFGR::PLL1RGE::val(inputRange(refFrequency))
+                    | rcc::PLL1CFGR::PLL1VCOSEL::Wide
+                    | rcc::PLL1CFGR::PLL1M::val(M)
+                    | rcc::PLL1CFGR::PLL1PEN::Set   // system clock
+                    | rcc::PLL1CFGR::PLL1QEN::Set;  // SPI kernel clock
+
+constexpr auto divr = rcc::PLL1DIVR::PLL1N::val(N)
+                    | rcc::PLL1DIVR::PLL1P::val(P)
+                    | rcc::PLL1DIVR::PLL1Q::val(Q);  // R output stays disabled, PLL1R at reset value
+}
+
+// All bus prescalers /1: AHB and APB1..3 are capable of 250 MHz (RM0481, RCC_CFGR2)
+namespace BusConfig
+{
+using rcc = hw::rcc;
+
+constexpr auto prescalers = rcc::CFGR2::HPRE::Div1
+                          | rcc::CFGR2::PPRE1::Div1
+                          | rcc::CFGR2::PPRE2::Div1
+                          | rcc::CFGR2::PPRE3::Div1;
+}
+
+// MCO1 outputs the HSE undivided (measurement point for the oscillator)
 namespace MCO1Config
 {
-constexpr uint8_t prescaler = 1;
-constexpr uint8_t prescalerFieldWidth = 4;
+using rcc = hw::rcc;
 
-constexpr uint8_t clockSrc = 2; // 0: HSI; 1: LSE; 2: HSE; 3: PLL1_Q; 4 HSI48
-constexpr uint8_t clockSrcFieldWidth = 3;
+constexpr auto config = rcc::CFGR1::MCO1SEL::HSE | rcc::CFGR1::MCO1PRE::val(1);
 }
 
 namespace WzIfConfig
