@@ -60,6 +60,9 @@ public:
     bool isConnected(const Connection & c) const;
     uint16_t available(const Connection & c) const;
 
+    /// Copies up to len received bytes without releasing them (the next read()
+    /// returns them again), e.g. to look at a length field first.
+    uint16_t peek(const Connection & c, uint8_t * buf, uint16_t len) const;
     /// Copies up to len received bytes and releases them to the chip (RECV).
     /// buf == nullptr skips the bytes.
     uint16_t read(const Connection & c, uint8_t * buf, uint16_t len);

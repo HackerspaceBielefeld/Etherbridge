@@ -8,7 +8,7 @@
 #ifndef MAIN_H_
 #define MAIN_H_
 
-#include "CircularBuffer.hpp"
+#include "RequestFifo.hpp"
 #include "ProjectSettings.h"
 #include "Net/Address.hpp"
 #include "Net/TcpServer.hpp"
@@ -18,8 +18,8 @@ typedef struct {
 	uint8_t ip[4];
 	uint8_t subnet[4];
 	uint8_t gateway[4];
-	uint8_t dns[4];      // only used if ENABLE_DHCP
-	bool enableDhcp;  // only used if ENABLE_DHCP
+	uint8_t dns[4];
+	bool enableDhcp;
 	uint16_t tcpPort;
 	uint16_t udpPort;
 	uint16_t webPort;
@@ -46,25 +46,9 @@ enum status_t : uint8_t {
 };
 
 typedef struct {
-	uint8_t tid[2];       // MBAP Transaction ID
-	uint8_t msgLen;       // lenght of Modbus message stored in queueData
-	Net::Ip4 remIP;       // remote IP for UDP client (UDP response is sent back to remote IP)
-	uint16_t remPort;     // remote port for UDP client (UDP response is sent back to remote port)
-	uint8_t requestType;  // UDP/TCP/broadcast/priority flags, see ModbusTCP.h
-	uint8_t atts;         // attempts counter
-	Net::TcpServer::Connection conn{};  // TCP client who sent the request (stale handles are detected)
-} header_t;
-
-typedef struct {
-	uint32_t eepromWrites;          // Number of EEPROM write cycles (persistent, it is never cleared during factory resets)
-	uint8_t major;                  // major version
-	uint8_t mac[6];                 // MAC Address (initial value is random generated)
-	config_t config;                // configuration values
-	uint32_t errorCnt[ERROR_LAST];  // array for storing error counters
-#ifdef ENABLE_EXTENDED_WEBUI
-	uint32_t rtuCnt[DATA_LAST];  // array for storing RTU data counters
-	uint32_t ethCnt[DATA_LAST];  // array for storing ethernet data counters
-#endif                         /* ENABLE_EXTENDED_WEBUI */
+	uint8_t mac[6];                 // MAC address (random on the first start, see loadConfig())
+	config_t config;                // configuration values (EEPROM, see ConfigStore)
+	uint32_t errorCnt[ERROR_LAST];  // Modbus counters since the start (web status page)
 } data_t;
 
 const config_t DEFAULT_CONFIG = {
@@ -79,37 +63,18 @@ const config_t DEFAULT_CONFIG = {
 	DEFAULT_RTU_OVER_TCP,
 	DEFAULT_TCP_TIMEOUT,
 	DEFAULT_FRAME_DELAY,
-	DEFAULT_RESPONSE_TIMEPOUT,
+	DEFAULT_RESPONSE_TIMEOUT,
 	DEFAULT_ATTEMPTS,
 	DEFAULT_BAUDRATE,
 	DEFAULT_PARITY,
 	DEFAULT_STOP_BITS,
 };
 
-enum state_t : uint8_t {
-	IDLE,
-	SENDING,
-	DELAY,
-	WAITING
-};
-
-
 extern data_t data;
 
 extern uint8_t slaveStatus[SLAVE_ERROR_0B_QUEUE + 1][(MAX_SLAVES + 1 + 7) / 8];
 
-extern uint8_t priorityReqInQueue;
 
-extern uint16_t queueDataSize;
-extern uint8_t queueHeadersSize;
-
-
-extern CircularBuffer<header_t, MAX_QUEUE_REQUESTS> queueHeaders;
-extern CircularBuffer<uint8_t, MAX_QUEUE_DATA> queueData;
-
-extern uint8_t responseLen;
-extern uint8_t response[MAX_RESPONSE_LEN];
-
-extern uint8_t serialState;
+extern RequestFifo<MAX_QUEUE_REQUESTS> rtuQueue;  // requests for the RS485 bus
 
 #endif /* MAIN_H_ */

@@ -15,8 +15,9 @@
 #include <cstddef>
 #include <cstdint>
 
-#define lowByte(w) ((uint8_t) ((w) & 0xff))
-#define highByte(w) ((uint8_t) ((w) >> 8))
+/// Low / high byte of a 16 bit value.
+constexpr uint8_t lowByte(uint32_t w) { return static_cast<uint8_t>(w & 0xFFu); }
+constexpr uint8_t highByte(uint32_t w) { return static_cast<uint8_t>((w >> 8) & 0xFFu); }
 
 namespace ModbusCrc
 {

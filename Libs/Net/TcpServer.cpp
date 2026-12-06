@@ -303,6 +303,25 @@ uint16_t TcpServer::available(const Connection & c) const
     return (sl != nullptr) ? net.device().rxReceived(sl->socket) : 0;
 }
 
+uint16_t TcpServer::peek(const Connection & c, uint8_t * buf, uint16_t len) const
+{
+    const Slot * sl = slotOf(c);
+    if(sl == nullptr || buf == nullptr)
+    {
+        return 0;
+    }
+    const W5500 & chip = net.device();
+    const uint16_t received = chip.rxReceived(sl->socket);
+    const uint16_t n = (len < received) ? len : received;
+    if(n > 0)
+    {
+        // Sn_RX_RD reads back correctly here: read() always issues RECV
+        // right after moving it (see W5500.hpp).
+        chip.readRxAt(sl->socket, chip.rxReadPointer(sl->socket), buf, n);
+    }
+    return n;
+}
+
 uint16_t TcpServer::read(const Connection & c, uint8_t * buf, uint16_t len)
 {
     Slot * sl = slotOf(c);

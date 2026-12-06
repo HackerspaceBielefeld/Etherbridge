@@ -6,6 +6,8 @@
  */
 
 #include "ModbusRTU.h"
+
+#include <cstring>
 #include "main.h"
 #include "ModbusTCP.h"
 #include "Board.hpp"
@@ -18,6 +20,14 @@
 
 namespace
 {
+enum state_t : uint8_t {
+  IDLE,     // next request
+  SENDING,  // waiting for the bus, then send
+  DELAY,    // request is being sent
+  WAITING   // response timeout running
+};
+uint8_t serialState = IDLE;
+
 uint8_t txBuffer[MODBUS_SIZE];          // request incl. CRC, read by the USART interrupt while sending
 
 constinit MicroTimer responseTimer;     // response timeout, started when the request has left
@@ -54,19 +64,12 @@ void startSerial() {
 }
 
 void sendSerial() {
-  if (queueHeaders.isEmpty()) {
+  if (rtuQueue.empty()) {
     return;
   }
-  header_t myHeader = queueHeaders.first();
+  Request & req = rtuQueue.front();  // stays valid until deleteRequest()
   switch (serialState) {
-    case IDLE:  // Optimize queue (prioritize requests from responding slaves) and trigger sending via serial
-      while (priorityReqInQueue && (queueHeaders.first().requestType & PRIORITY_REQUEST) == false) {
-        // move requests to non responding slaves to the tail of the queue
-        for (uint8_t i = 0; i < queueHeaders.first().msgLen; i++) {
-          queueData.push(queueData.shift());
-        }
-        queueHeaders.push(queueHeaders.shift());
-      }
+    case IDLE:  // strictly in order of arrival
       serialState = SENDING;
       break;
     case SENDING:
@@ -74,15 +77,13 @@ void sendSerial() {
         if (!turnaroundTimer.isOver() || modbus.isBusy()) {
           return;  // delay after the last frame, or a frame is being received
         }
-        const uint16_t len = myHeader.msgLen;  // address + PDU, 2..254 (checkRequest)
+        const uint16_t len = req.header.msgLen;  // address + PDU, 2..254 (checkRequest)
         if (len < 2 || len + 2u > sizeof(txBuffer)) {
           deleteRequest();  // cannot happen, but never send a broken frame
           serialState = IDLE;
           break;
         }
-        for (uint16_t i = 0; i < len; i++) {
-          txBuffer[i] = queueData[i];
-        }
+        memcpy(txBuffer, req.frame, len);
         ModbusCrc::append(txBuffer, len);
         if (modbus.send(txBuffer, len + 2u) == SUCCESS) {
           statusLed.traffic();
@@ -95,15 +96,9 @@ void sendSerial() {
         if (!modbus.isTxDone()) {
           return;
         }
-#ifdef ENABLE_EXTENDED_WEBUI
-        data.rtuCnt[DATA_TX] += myHeader.msgLen;
-        data.rtuCnt[DATA_TX] += 2;
-#endif
-        myHeader.atts++;
-        queueHeaders.shift();
-        queueHeaders.unshift(myHeader);
+        req.header.atts++;
         uint32_t delay = data.config.serialTimeout;
-        if (myHeader.requestType & BROADCAST_REQUEST) delay = BROADCAST_DELAY;  // no response, only a pause
+        if (req.header.requestType & BROADCAST_REQUEST) delay = BROADCAST_DELAY;  // no response, only a pause
         responseTimer.sleep(delay * 1000UL);
         serialState = WAITING;
       }
@@ -113,25 +108,25 @@ void sendSerial() {
         if (!responseTimer.isOver()) {
           return;
         }
-        if (myHeader.requestType & BROADCAST_REQUEST) {  // one attempt, no response expected: done
+        if (req.header.requestType & BROADCAST_REQUEST) {  // one attempt, no response expected: done
           deleteRequest();
-        } else if (myHeader.atts >= data.config.serialAttempts) {
+        } else if (req.header.atts >= data.config.serialAttempts) {
           // send modbus error 0x0B (Gateway Target Device Failed to Respond) - usually means that target device (address) is not present
-          setSlaveStatus(queueData[0], SLAVE_ERROR_0B, true);
-          uint8_t MBAP[] = { myHeader.tid[0],
-                          myHeader.tid[1],
+          setSlaveStatus(req.frame[0], SLAVE_ERROR_0B, true);
+          uint8_t MBAP[] = { req.header.tid[0],
+                          req.header.tid[1],
                           0x00,
                           0x00,
                           0x00,
                           0x03 };
-          uint8_t PDU[5] = { queueData[0],
-                          uint8_t(queueData[1] + 0x80),
+          uint8_t PDU[5] = { req.frame[0],
+                          uint8_t(req.frame[1] + 0x80),
                           0x0B };
           ModbusCrc::append(PDU, 3);
           sendResponse(MBAP, PDU, 5);
           data.errorCnt[ERROR_TIMEOUT]++;
         } else {
-          setSlaveStatus(queueData[0], SLAVE_ERROR_0B_QUEUE, true);
+          setSlaveStatus(req.frame[0], SLAVE_ERROR_0B_QUEUE, true);
           data.errorCnt[ERROR_TIMEOUT]++;
         }                 // if (myHeader.atts >= MAX_RETRY)
         serialState = IDLE;
@@ -157,8 +152,9 @@ void recvSerial() {
   // dropped and leaves the response timeout running.
   bool accepted = false;
   if (!modbus.rxFrameError() && ModbusCrc::check(serialIn, len) && serialState == WAITING
-      && !queueHeaders.isEmpty() && serialIn[0] == queueData[0] && (serialIn[1] & 0x7F) == queueData[1]) {
-    header_t myHeader = queueHeaders.first();
+      && !rtuQueue.empty() && serialIn[0] == rtuQueue.front().frame[0]
+      && (serialIn[1] & 0x7F) == rtuQueue.front().frame[1]) {
+    const RequestHeader & myHeader = rtuQueue.front().header;
     if (serialIn[1] & 0x80) {
       setSlaveStatus(serialIn[0], SLAVE_ERROR_0X, true);
     } else {
@@ -180,10 +176,6 @@ void recvSerial() {
   if (!accepted) {
     data.errorCnt[ERROR_RTU]++;
   }
-
-#ifdef ENABLE_EXTENDED_WEBUI
-  data.rtuCnt[DATA_RX] += len;
-#endif /* ENABLE_EXTENDED_WEBUI */
 
   modbus.freeRxBuffer();
 }
