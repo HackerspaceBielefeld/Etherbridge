@@ -50,7 +50,7 @@ uint8_t W5100Class::init(void)
 
 	// No outer SPI transaction: every register access below (write/read)
 	// opens and closes its own wzChannel transaction. Transactions must not
-	// be nested (see SPI_Channel begin/end contract).
+	// be nested (see Spi::Device in Spi.hpp).
 
 	// Attempt W5200 detection first, because W5200 does not properly
 	// reset its SPI state when CS goes high (inactive).  Communication
@@ -153,7 +153,7 @@ W5100Linkstatus W5100Class::getLinkStatus()
 uint16_t W5100Class::write(uint16_t addr, const uint8_t *buf, uint16_t len)
 {
 	uint8_t cmd[8];
-	while(wzChannel.begin() != SUCCESS);
+	wzChannel.begin();
 	if (addr < 0x100) {
 	    // common registers 00nn
 		cmd[0] = 0;
@@ -196,19 +196,12 @@ uint16_t W5100Class::write(uint16_t addr, const uint8_t *buf, uint16_t len)
 		for (uint8_t i=0; i < len; i++) {
 			cmd[i + 3] = buf[i];
 		}
-		while(wzChannel.shift(cmd, len + 3) != SUCCESS);
+		wzChannel.write(cmd, len + 3);
 	} else {
-		while(wzChannel.shift(cmd, 3) != SUCCESS);
-#ifdef SPI_HAS_TRANSFER_BUF
-			SPI.transfer(buf, NULL, len);
-#else
-		// TODO: copy 8 bytes at a time to cmd[] and block transfer
-		for (uint16_t i=0; i < len; i++) {
-		    while(wzChannel.write(buf[i]) != SUCCESS);
-		}
-#endif
+		wzChannel.write(cmd, 3);
+		wzChannel.write(buf, len);   // from 16 bytes on by DMA
 	}
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 	return len;
 }
 
@@ -216,7 +209,7 @@ uint16_t W5100Class::read(uint16_t addr, uint8_t *buf, uint16_t len)
 {
 	uint8_t cmd[4];
 
-	while(wzChannel.begin() != SUCCESS);
+	wzChannel.begin();
 
 	if (addr < 0x100) {
 		// common registers 00nn
@@ -256,10 +249,9 @@ uint16_t W5100Class::read(uint16_t addr, uint8_t *buf, uint16_t len)
 		cmd[2] = ((addr >> 6) & 0xE0) | 0x18; // 2K buffers
 		#endif
 	}
-	while(wzChannel.shift(cmd, 3) != SUCCESS);
-	memset(buf, 0, len);
-	while(wzChannel.shift(buf, len) != SUCCESS);
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.write(cmd, 3);
+	wzChannel.read(buf, len);    // from 16 bytes on by DMA
+	wzChannel.end();
 
 	return len;
 }

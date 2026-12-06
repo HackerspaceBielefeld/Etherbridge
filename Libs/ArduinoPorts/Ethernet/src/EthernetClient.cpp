@@ -183,9 +183,9 @@ uint16_t EthernetClient::localPort()
 {
 	if (_sockindex >= MAX_SOCK_NUM) return 0;
 	uint16_t port;
-	while(wzChannel.begin() != SUCCESS);
+	wzChannel.begin();
 	port = W5100.readSnPORT(_sockindex);
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 	return port;
 }
 
@@ -195,9 +195,9 @@ IPAddress EthernetClient::remoteIP()
 {
 	if (_sockindex >= MAX_SOCK_NUM) return IPAddress((uint32_t)0);
 	uint8_t remoteIParray[4];
-	while(wzChannel.begin() != SUCCESS);
+	wzChannel.begin();
 	W5100.readSnDIPR(_sockindex, remoteIParray);
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 	return IPAddress(remoteIParray);
 }
 
@@ -207,8 +207,8 @@ uint16_t EthernetClient::remotePort()
 {
 	if (_sockindex >= MAX_SOCK_NUM) return 0;
 	uint16_t port;
-	while(wzChannel.begin() != SUCCESS);
+	wzChannel.begin();
 	port = W5100.readSnDPORT(_sockindex);
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 	return port;
 }

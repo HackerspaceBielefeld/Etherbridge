@@ -5,9 +5,24 @@
 #
 # Every top-level table except [device] is an SVD peripheral that gets its own
 # header. Below it:
-#   name                     instance name in C++ (default: lower-case SVD name)
-#   [X.registers] "REG"      clear_on_write = true   -> register has rc_w0/rc_w1 flags,
-#                                                       modify() is rejected at compile time
+#   instances = [..]         SVD peripherals with the SAME register layout (checked by the
+#                            generator): one template, one alias per instance. Default: [itself]
+#   name / names = {SVD=..}  C++ alias of the instance(s) (default: lower-case SVD name)
+#   header / type            file name / template name (default: aliases joined by '_')
+#   [X.registers] "REG"      reset = 0x.. | { INST = 0x.., default = 0x.. }  -> fixes wrong SVD reset values;
+#                                                          values that differ per instance become template parameters
+#                            index_fields = true       -> NAME0..NAMEn become one indexed field NAME:
+#                                                          NAME::val(i, x) (index from loops) and NAME::at<I> (constants)
+#   [X.channels]             pattern = 'C([0-9]+)(.+)', stride = 0x80, alias = "C",
+#                            types = { Name = [first, last], ... }
+#                                                      -> repeated register blocks (e.g. DMA channels):
+#                                                          one template per type, aliases C0..Cn and ch<N>;
+#                                                          overlay keys use the register name without prefix
+#   [X.registers] "REG"      skip = true              -> no struct for this register (e.g. alternative
+#                                                          SVD views of the same address)
+#   [X.registers] "REG"      clear_on_write = "w0"|"w1"  -> register has flags cleared by writing
+#                                                          0 (rc_w0) or 1 (rc_w1): modify() is rejected,
+#                                                          write() writes "no effect" to untouched flags
 #   [X.fields] "REG.FIELD"   enum  = { Name = value, ... }   readable enum + ready-made constants
 #                            range = [lo, hi]                allowed LOGICAL values
 #                            even  = true                    only even logical values
@@ -18,7 +33,7 @@
 
 [device]
 svd       = "svd/STM32H533.svd"
-out_dir   = "../../Common/HwReg/stm32h533"
+out_dir   = "../../Libs/HwReg/stm32h533"
 namespace = "hw"
 cmsis_headers = [
     "../../Libs/CMSIS/Device/Include/stm32h533xx.h",
@@ -55,3 +70,131 @@ cmsis_headers = [
 "PLL1DIVR.PLL1P" = { bias = -1, range = [2, 128], even = true, doc = "P output divider (2..128, even only - RM0481: odd factors not allowed)" }
 "PLL?DIVR.PLL?Q" = { bias = -1, range = [1, 128], doc = "Q output divider (1..128)" }
 "PLL?DIVR.PLL?R" = { bias = -1, range = [1, 128], doc = "R output divider (1..128)" }
+
+# --------------------------------------------------------------------------- #
+[TIM2]
+instances = ["TIM2", "TIM5"]   # 32-bit general-purpose timers; TIM3/TIM4 are 16 bit (other layout)
+
+[TIM2.registers]
+"SR" = { clear_on_write = "w0" }   # RM0481 39.5.5: all flags rc_w0
+
+[TIM2.fields]
+# TIMx_CR1 (RM0481 39.5.1)
+"CR1.DIR" = { enum = { Up = 0, Down = 1 } }
+"CR1.CMS" = { enum = { Edge = 0, Center1 = 1, Center2 = 2, Center3 = 3 } }
+"CR1.CKD" = { enum = { Div1 = 0, Div2 = 1, Div4 = 2 } }
+
+# TIMx_PSC (RM0481 39.5.14): counter clock = kernel clock / (PSC + 1)
+"PSC.PSC" = { bias = -1, range = [1, 65536], doc = "Prescaler: counter clock = timer kernel clock / value (1..65536), takes effect at the next update event" }
+
+# --------------------------------------------------------------------------- #
+[GPIOA]
+instances = ["GPIOA", "GPIOB", "GPIOC", "GPIOD", "GPIOE", "GPIOF", "GPIOG", "GPIOH"]
+header    = "gpio"
+
+[GPIOA.registers]
+"*"       = { index_fields = true }
+# RM0481 13.4.1/3/4/13 - the SVD contains the port I values for every port
+"MODER"   = { index_fields = true, reset = { GPIOA = 0xABFFFFFF, GPIOB = 0xFFFFFEBF, default = 0xFFFFFFFF } }
+"OSPEEDR" = { index_fields = true, reset = { GPIOA = 0x0C000000, GPIOB = 0x000000C0, default = 0x00000000 } }
+"PUPDR"   = { index_fields = true, reset = { GPIOA = 0x64000000, GPIOB = 0x00000100, default = 0x00000000 } }
+"SECCFGR" = { index_fields = true, reset = 0x0000FFFF }
+
+[GPIOA.fields]
+"MODER.MODE*"     = { enum = { Input = 0, Output = 1, Alternate = 2, Analog = 3 } }
+"OTYPER.OT*"      = { enum = { PushPull = 0, OpenDrain = 1 } }
+"OSPEEDR.OSPEED*" = { enum = { Low = 0, Medium = 1, High = 2, VeryHigh = 3 } }
+"PUPDR.PUPD*"     = { enum = { None = 0, PullUp = 1, PullDown = 2 } }
+"AFR?.AFSEL*"     = { doc = "Alternate function AF0..AF15 of the pin (see datasheet, alternate function table)" }
+
+# --------------------------------------------------------------------------- #
+[USART]
+# Same register layout in the SVD (UART4/5 lack the synchronous/smartcard
+# functions in hardware, those bits are reserved there). LPUART1 differs.
+instances = ["USART", "USART2", "USART3", "UART4", "UART5", "USART6"]
+names     = { USART = "usart1" }
+header    = "usart"
+
+[USART.registers]
+# The SVD describes CR1, CR3 and ISR twice: FIFO mode (RXFNE, TXFNF, ...) and as
+# *_ALTERNATE1 with the FIFO-disabled names (RXNE, TXE, ...) of the same bits.
+# Only the FIFO mode view is generated.
+"*_ALTERNATE1" = { skip = true }
+
+[USART.fields]
+# USART_CR1 (RM0481 USART_CR1, FIFO enabled)
+"CR1.M0"   = { doc = "Word length bit 0. M1:M0 = 00: 8 data bits, 01: 9 data bits, 10: 7 data bits (parity bit included)" }
+"CR1.M1"   = { doc = "Word length bit 1, see M0" }
+"CR1.DEAT" = { doc = "Driver enable assertion time in sample time units (1/16 bit, 1/8 bit with OVER8 = 1)" }
+"CR1.DEDT" = { doc = "Driver enable deassertion time in sample time units (1/16 bit, 1/8 bit with OVER8 = 1)" }
+
+# USART_CR2
+"CR2.STOP" = { enum = { One = 0, Half = 1, Two = 2, OneAndHalf = 3 } }
+
+# USART_CR3: FIFO thresholds; value 5 means empty (TX) / full (RX)
+"CR3.TXFTCFG" = { enum = { Eighth = 0, Quarter = 1, Half = 2, ThreeQuarters = 3, SevenEighths = 4, Empty = 5 } }
+"CR3.RXFTCFG" = { enum = { Eighth = 0, Quarter = 1, Half = 2, ThreeQuarters = 3, SevenEighths = 4, Full = 5 } }
+
+# USART_BRR: BRR = usart_ker_ck_pres / baud rate (OVER8 = 0), must be >= 16
+"BRR.BRR" = { range = [16, 65535], doc = "Baud rate divider: usart_ker_ck_pres / baud rate with OVER8 = 0 (16..65535). With OVER8 = 1 see RM0481 (BRR[3] = 0, BRR[2:0] = USARTDIV[3:0] >> 1)" }
+
+# USART_PRESC: kernel clock prescaler
+"PRESC.PRESCALER" = { enum = { Div1 = 0, Div2 = 1, Div4 = 2, Div6 = 3, Div8 = 4, Div10 = 5, Div12 = 6, Div16 = 7, Div32 = 8, Div64 = 9, Div128 = 10, Div256 = 11 } }
+
+# --------------------------------------------------------------------------- #
+[SPI]
+# SPI1..3 have the full feature set, SPI4 the limited one (frames up to 16 bit,
+# 8-frame FIFO, TSIZE up to 1023), same register layout (RM0481 52.3).
+instances = ["SPI", "SPI2", "SPI3", "SPI4"]
+names     = { SPI = "spi1" }
+header    = "spi"
+
+[SPI.fields]
+# SPI_CR2 (RM0481 52.11.2)
+"CR2.TSIZE" = { doc = "Number of frames of the transfer (0 = endless). Only writable with SPE = 0" }
+
+# SPI_CFG1 (RM0481 52.11.3), write protected while SPE = 1
+"CFG1.DSIZE"   = { bias = -1, range = [4, 32], doc = "Frame size in bits (4..32, limited feature set instances 4..16)" }
+"CFG1.FTHLV"   = { bias = -1, range = [1, 16], doc = "FIFO threshold in frames (1..16, limited feature set instances 1..8)" }
+"CFG1.CRCSIZE" = { bias = -1, range = [4, 32], doc = "CRC length in bits (4..32)" }
+"CFG1.MBR"     = { enum = { Div2 = 0, Div4 = 1, Div8 = 2, Div16 = 3, Div32 = 4, Div64 = 5, Div128 = 6, Div256 = 7 } }
+
+# SPI_CFG2 (RM0481 52.11.4), write protected while SPE = 1
+"CFG2.COMM" = { enum = { FullDuplex = 0, Transmitter = 1, Receiver = 2, HalfDuplex = 3 } }
+"CFG2.SP"   = { enum = { Motorola = 0, TI = 1 } }
+
+# --------------------------------------------------------------------------- #
+[GPDMA]
+instances = ["GPDMA", "GPDMA2"]
+names     = { GPDMA = "gpdma1" }
+header    = "gpdma"
+
+# Channel registers GPDMA_CxYYY repeat every 0x80 bytes. Channels 6/7 support
+# 2D addressing and have additional registers/fields (RM0481 16.3.2, Table 132).
+[GPDMA.channels]
+pattern = 'C([0-9]+)(.+)'
+stride  = 0x80
+alias   = "C"
+types   = { Channel = [0, 5], Channel2D = [6, 7] }
+
+[GPDMA.registers]
+"SECCFGR"   = { index_fields = true }
+"PRIVCFGR"  = { index_fields = true }
+"RCFGLOCKR" = { index_fields = true }
+"MISR"      = { index_fields = true }
+"SMISR"     = { index_fields = true }
+
+[GPDMA.fields]
+# Channel registers, named without the channel prefix (RM0481 16.8.9 ff.)
+"CR.PRIO"      = { enum = { LowWeightLow = 0, LowWeightMid = 1, LowWeightHigh = 2, High = 3 } }
+"TR1.SDW_LOG2" = { enum = { Byte = 0, HalfWord = 1, Word = 2 } }
+"TR1.DDW_LOG2" = { enum = { Byte = 0, HalfWord = 1, Word = 2 } }
+"TR1.SAP"      = { enum = { Port0 = 0, Port1 = 1 } }
+"TR1.DAP"      = { enum = { Port0 = 0, Port1 = 1 } }
+"TR1.SBL_1"    = { bias = -1, range = [1, 64], doc = "Source burst length in beats (1..64)" }
+"TR1.DBL_1"    = { bias = -1, range = [1, 64], doc = "Destination burst length in beats (1..64)" }
+"TR2.REQSEL"   = { doc = "Hardware request (RM0481 Table 134), ignored with SWREQ = 1" }
+"TR2.TRIGM"    = { enum = { Block = 0, Block2D = 1, Link = 2, Burst = 3 } }
+"TR2.TRIGPOL"  = { enum = { None = 0, Rising = 1, Falling = 2 } }
+"TR2.TCEM"     = { enum = { Block = 0, Block2D = 1, LinkedListItem = 2, Channel = 3 } }
+"BR1.BNDT"     = { doc = "Block size in bytes (multiple of the source data width), counts down during the transfer" }

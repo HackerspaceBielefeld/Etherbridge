@@ -25,35 +25,42 @@ static void updateUid(void)
 
 static void enableAhbClocks(void)
 {
-    //Enable GPIO A-D clocks and reset them.
-    RCC->AHB2ENR    |= RCC_AHB2ENR_GPIOAEN | RCC_AHB2ENR_GPIOBEN | RCC_AHB2ENR_GPIOCEN | RCC_AHB2ENR_GPIOHEN;
-    RCC->AHB2RSTR   |= RCC_AHB2RSTR_GPIOARST | RCC_AHB2RSTR_GPIOBRST | RCC_AHB2RSTR_GPIOCRST | RCC_AHB2RSTR_GPIOHRST;
-    RCC->AHB2RSTR   &= ~(RCC_AHB2RSTR_GPIOARST | RCC_AHB2RSTR_GPIOBRST | RCC_AHB2RSTR_GPIOCRST | RCC_AHB2RSTR_GPIOHRST);
+    using rcc = hw::rcc;
 
-    RCC->AHB1ENR    |= RCC_AHB1ENR_CRCEN;
-    RCC->AHB1RSTR   |= RCC_AHB1RSTR_CRCRST;
-    RCC->AHB1RSTR   &= ~(RCC_AHB1RSTR_CRCRST);
+    //Enable GPIO A, B, C, H clocks and reset them.
+    hwreg::modify(rcc::AHB2ENR::GPIOAEN::Set | rcc::AHB2ENR::GPIOBEN::Set | rcc::AHB2ENR::GPIOCEN::Set | rcc::AHB2ENR::GPIOHEN::Set);
+    hwreg::modify(rcc::AHB2RSTR::GPIOARST::Set | rcc::AHB2RSTR::GPIOBRST::Set | rcc::AHB2RSTR::GPIOCRST::Set | rcc::AHB2RSTR::GPIOHRST::Set);
+    hwreg::modify(rcc::AHB2RSTR::GPIOARST::Clr | rcc::AHB2RSTR::GPIOBRST::Clr | rcc::AHB2RSTR::GPIOCRST::Clr | rcc::AHB2RSTR::GPIOHRST::Clr);
+
+    //Enable CRC + GPDMA1 clocks and reset them.
+    hwreg::modify(rcc::AHB1ENR::CRCEN::Set | rcc::AHB1ENR::GPDMA1EN::Set);
+    hwreg::modify(rcc::AHB1RSTR::CRCRST::Set | rcc::AHB1RSTR::GPDMA1RST::Set);
+    hwreg::modify(rcc::AHB1RSTR::CRCRST::Clr | rcc::AHB1RSTR::GPDMA1RST::Clr);
 }
 
 static void enableApb1Clocks(void)
 {
+    using rcc = hw::rcc;
+
     //Enable USART2 + SPI3 clocks and reset them
-    RCC->APB1LENR   |= RCC_APB1LENR_SPI3EN | RCC_APB1LENR_USART2EN;
-    RCC->APB1LRSTR  |= RCC_APB1LRSTR_SPI3RST | RCC_APB1LRSTR_USART2RST;
-    RCC->APB1LRSTR  &= ~(RCC_APB1LRSTR_SPI3RST | RCC_APB1LRSTR_USART2RST);
+    hwreg::modify(rcc::APB1LENR::SPI3EN::Set | rcc::APB1LENR::USART2EN::Set);
+    hwreg::modify(rcc::APB1LRSTR::SPI3RST::Set | rcc::APB1LRSTR::USART2RST::Set);
+    hwreg::modify(rcc::APB1LRSTR::SPI3RST::Clr | rcc::APB1LRSTR::USART2RST::Clr);
 
     //Enable FDCAN1+2
-    RCC->APB1HENR   |= RCC_APB1HENR_FDCANEN;
-    RCC->APB1HRSTR  |= RCC_APB1HRSTR_FDCANRST;
-    RCC->APB1HRSTR  &= ~(RCC_APB1HRSTR_FDCANRST);
+    hwreg::modify(rcc::APB1HENR::FDCANEN::Set);
+    hwreg::modify(rcc::APB1HRSTR::FDCANRST::Set);
+    hwreg::modify(rcc::APB1HRSTR::FDCANRST::Clr);
 }
 
 static void enableApb2Clocks(void)
 {
+    using rcc = hw::rcc;
+
     //Enable USART1 + SPI1 clocks and reset them.
-    RCC->APB2ENR   |= RCC_APB2ENR_SPI1EN | RCC_APB2ENR_USART1EN;
-    RCC->APB2RSTR  |= RCC_APB2RSTR_SPI1RST | RCC_APB2RSTR_USART1RST;
-    RCC->APB2RSTR  &= ~(RCC_APB2RSTR_SPI1RST | RCC_APB2RSTR_USART1RST);
+    hwreg::modify(rcc::APB2ENR::SPI1EN::Set | rcc::APB2ENR::USART1EN::Set);
+    hwreg::modify(rcc::APB2RSTR::SPI1RST::Set | rcc::APB2RSTR::USART1RST::Set);
+    hwreg::modify(rcc::APB2RSTR::SPI1RST::Clr | rcc::APB2RSTR::USART1RST::Clr);
 }
 
 static void enableMCO1Clk(void)
@@ -61,27 +68,56 @@ static void enableMCO1Clk(void)
     hwreg::modify(MCO1Config::config);
 }
 
-static void initTim2ForMicroSecs(TIM_TypeDef * const microTim)
+namespace
 {
-    //Currently, only TIM2 is supported!
+/**
+ * RCC clock enable and reset bits of a timer instance. They live in RCC, not in
+ * the timer's register description, so they cannot be generated per instance.
+ * Only timers listed here can be used; any other one fails to compile
+ * (incomplete type).
+ */
+template<typename Tim>
+struct TimRcc;
 
-    if(microTim == TIM2)
-    {
-        // Enable TIM2 clock (Bus APB1)
-        RCC->APB1LENR |= RCC_APB1LENR_TIM2EN;
+template<>
+struct TimRcc<hw::tim2>
+{
+    static constexpr auto clockOn  = hw::rcc::APB1LENR::TIM2EN::Set;
+    static constexpr auto resetOn  = hw::rcc::APB1LRSTR::TIM2RST::Set;
+    static constexpr auto resetOff = hw::rcc::APB1LRSTR::TIM2RST::Clr;
+};
 
-        // Reset TIM2
-        RCC->APB1LRSTR |= RCC_APB1LRSTR_TIM2RST;
-        RCC->APB1LRSTR &= ~RCC_APB1LRSTR_TIM2RST;
+template<>
+struct TimRcc<hw::tim5>
+{
+    static constexpr auto clockOn  = hw::rcc::APB1LENR::TIM5EN::Set;
+    static constexpr auto resetOn  = hw::rcc::APB1LRSTR::TIM5RST::Set;
+    static constexpr auto resetOff = hw::rcc::APB1LRSTR::TIM5RST::Clr;
+};
 
-        // TIM2 runs at 2 * APB1 = 500 MHz → prescaler = 499 → 1 MHz (1 µs)
-        microTim->PSC = 499;
-        microTim->ARR = 0xFFFFFFFF; // max 32-bit free running
-        microTim->CNT = 0;
+/**
+ * Starts a 32-bit timer (TIM2 or TIM5) as free-running 1 us counter for
+ * MicroTimer, see MicroTimerConfig.
+ */
+template<typename Tim>
+void initMicroTimer(void)
+{
+    // Enable and reset the timer
+    hwreg::modify(TimRcc<Tim>::clockOn);
+    hwreg::modify(TimRcc<Tim>::resetOn);
+    hwreg::modify(TimRcc<Tim>::resetOff);
 
-        microTim->CR1 = TIM_CR1_CEN; // Enable timer
-    }
+    // PSC and ARR are preloaded: new values only take effect at the next
+    // update event. Without the UG below the counter ran at the full kernel
+    // clock until the first overflow (2^32 / 250 MHz = ~17 s after boot).
+    hwreg::write(Tim::PSC::VALUE::val(MicroTimerConfig::prescaler));
+    hwreg::write(Tim::ARR::VALUE::val(0xFFFFFFFFu));  // full 32-bit range
+    hwreg::write(Tim::EGR::UG::Set);                   // load PSC/ARR now, CNT = 0
+    hwreg::write(Tim::SR::UIF::Clr);                   // UG sets UIF (no IRQ used)
+
+    hwreg::write(Tim::CR1::CEN::Set);                  // upcounting, start
 }
+} // namespace
 
 void BRD_init(void)
 {
@@ -96,21 +132,13 @@ void BRD_init(void)
 
     SysTick_Init();
 
-    wzChannel.init(&WzIfConfig::spiConfig);
-    eepIf.init(&EepIfConfig::spiConfig);
-    modbus.init(ModbusConfig::baudrate);
+    modbus.init<ModbusConfig::kernelFrequency, ModbusConfig::baudrate, ModbusConfig::parity, ModbusConfig::stopBits>();
 
     boardPins.init(); //Call after all other internal peripherials have been initialised.
 
     eeprom.init(); //After boardPins.init(): drives ORG/PE which are GPIO outputs.
 
-    initTim2ForMicroSecs(microTim);
-
-    NVIC_SetPriority(SPI1_IRQn, 0);
-    NVIC_EnableIRQ(SPI1_IRQn);
-
-    NVIC_SetPriority(SPI3_IRQn, 0);
-    NVIC_EnableIRQ(SPI3_IRQn);
+    initMicroTimer<MicroTimerConfig::tim>();
 
     NVIC_SetPriority(USART2_IRQn, 0);
     NVIC_EnableIRQ(USART2_IRQn);
@@ -118,27 +146,17 @@ void BRD_init(void)
 
 
 
-SPI_Master wzSPI(WzIfConfig::spi);
-SPI_Channel wzChannel(&wzSPI, WzIfConfig::csPin, SPI_Channel::CS_Polarity::activeLow);
-FastIo wzRstPin(BoardPins::Pin::W_RST_N);
-
-SPI_Master eepSpi(EepIfConfig::spi);
-SPI_Channel eepIf(&eepSpi, EepIfConfig::csPin, SPI_Channel::CS_Polarity::activeHigh);
+// constinit: pins and register values are resolved at compile time (no
+// BoardPins table in flash, no start-up code). A non-constant initialiser
+// would be a build error.
+constinit Spi::Channel<WzIfConfig::bus> wzChannel(WzIfConfig::csPin, Spi::CsPolarity::ActiveLow, WzIfConfig::spiConfig);
+constinit Spi::Channel<EepIfConfig::bus> eepIf(EepIfConfig::csPin, Spi::CsPolarity::ActiveHigh, EepIfConfig::spiConfig);
 
 // Defined after eepIf so the reference is bound to a constructed channel.
-Eeprom93LC86 eeprom(eepIf, BoardPins::Pin::EEP_ORG, BoardPins::Pin::EEP_PE);
+constinit Eeprom93LC86 eeprom(eepIf, BoardPins::Pin::EEP_ORG, BoardPins::Pin::EEP_PE);
 
-RS485<256> modbus(ModbusConfig::usart);
-
-extern "C" void SPI1_IRQHandler(void)
-{
-    wzSPI.handler();
-}
-
-extern "C" void SPI3_IRQHandler(void)
-{
-    eepSpi.handler();
-}
+// constinit: the USART is part of the type, no start-up code.
+constinit RS485<ModbusConfig::usart, ModbusConfig::rxBufferSize> modbus;
 
 extern "C" void USART2_IRQHandler(void)
 {

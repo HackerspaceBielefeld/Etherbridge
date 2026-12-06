@@ -22,7 +22,7 @@
 
 #include <cstdint>
 #include <cstddef>
-#include "SPI_Channel.h"
+#include "Spi.hpp"
 #include "FastIo.hpp"
 #include "BoardPins.hpp"
 
@@ -32,7 +32,7 @@ public:
     static constexpr uint16_t SIZE     = 2048;   // bytes in x8 organization
     static constexpr uint16_t ADDR_MASK = 0x7FF; // 11 address bits
 
-    Eeprom93LC86(SPI_Channel & spi, BoardPins::Pin orgPin, BoardPins::Pin pePin)
+    constexpr Eeprom93LC86(const Spi::Device & spi, BoardPins::Pin orgPin, BoardPins::Pin pePin)
     : spi(spi), org(orgPin), pe(pePin)
     {}
 
@@ -61,10 +61,10 @@ private:
     void writeByteRaw(uint16_t addr, uint8_t data);
     void waitWriteCycle(void);
 
-    // Run one full-duplex transfer (begin -> shift -> end) over the channel.
+    // Run one full-duplex transfer (begin -> exchange -> end) over the channel.
     void xfer(uint8_t * buf, size_t len);
 
-    SPI_Channel & spi;
+    const Spi::Device & spi;
     FastIo org;
     FastIo pe;
 };

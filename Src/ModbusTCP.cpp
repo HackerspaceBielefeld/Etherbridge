@@ -254,7 +254,7 @@ void manageSockets() {
   uint8_t dataAvailable = MAX_SOCK_NUM;
   uint8_t socketsAvailable = 0;
   // No outer SPI transaction here: every W5100/socket access below opens and
-  // closes its own wzChannel transaction (see SPI_Channel begin/end contract).
+  // closes its own wzChannel transaction (see Spi::Device in Spi.hpp).
   // look at all the hardware sockets, record and take action based on current states
   for (uint8_t s = 0; s < maxSockNum; s++) {            // for each hardware socket ...
     uint8_t status = W5100.readSnSR(s);                 //  get socket status...

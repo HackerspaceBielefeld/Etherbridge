@@ -18,7 +18,6 @@
 
 #include "Board.hpp"
 #include "BoardConfig.hpp"
-#include "SPI_Master.h"
 #include "SysTick.h"
 #include "FastIo.hpp"
 
@@ -79,7 +78,7 @@ uint8_t responseLen;                 // stores actual length of the response sho
 uint16_t queueDataSize;
 uint8_t queueHeadersSize;
 
-FastIo ledPin(BoardPins::Pin::LED);
+constexpr FastIo ledPin(BoardPins::Pin::LED);  // no storage, folded into each access
 
 
 uint8_t test = 0x55;

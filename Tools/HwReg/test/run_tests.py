@@ -33,13 +33,25 @@ NEGATIVE = {
     "NEG_WRITE_RO_FIELD": "constraints not satisfied",
     "NEG_ENUM_TYPE": "invalid conversion|cannot convert|could not convert",
     "NEG_RO_IN_WRITE": "no matching function",
+    "NEG_MODIFY_W0": "register has flags cleared by writing",
+    "NEG_PSC_ZERO": "error_value_out_of_range",
+    "NEG_READ_WO": "constraints not satisfied",
+    "NEG_GPIO_INDEX": "error_index_out_of_range",
+    "NEG_GPIO_AFRH_INDEX": "error_index_out_of_range",
+    "NEG_GPIO_OVERLAP": "error_field_overlap",
+    "NEG_GPIO_AT_INDEX": "index out of range",
+    "NEG_USART_BRR_LOW": "error_value_not_allowed",
+    "NEG_USART_READ_ICR": "constraints not satisfied",
+    "NEG_GPDMA_CHANNEL": "channel index out of range",
+    "NEG_GPDMA_TR3_ON_C0": "TR3",
+    "NEG_SPI_DSIZE": "error_value_not_allowed",
 }
 
 FLAGS = [
     "-mcpu=cortex-m33", "-mthumb", "-mfpu=fpv5-sp-d16", "-mfloat-abi=hard",
     "-std=gnu++20", "-Og", "-fno-exceptions", "-fno-rtti", "-fshort-enums",
     "-Wall", "-Wextra", "-pedantic", "-Werror",
-    f"-I{ROOT / 'Common'}",
+    f"-I{ROOT / 'Libs'}",
 ]
 
 
@@ -85,6 +97,26 @@ def main() -> None:
         failed += not ok
         if args.asm:
             print("\n".join("        " + i for i in instr))
+    else:
+        print("FAIL  codegen: hwreg_test_sequence not found in assembly")
+        failed += 1
+
+    # rc_w0 register: clearing UIF must store 0x00F01E5E (= 15736414), i.e. all
+    # other flags written as 1 (no effect). The constant is in the literal pool.
+    ok = "_Z20hwreg_test_clear_uifv:" in res.stdout and "15736414" in res.stdout
+    print(f"{'ok  ' if ok else 'FAIL'}  rc_w0 write: clearing UIF stores 0x00F01E5E")
+    failed += not ok
+
+    # GPIO register built in a constexpr loop: one store of 0xD7FFFFFF, no
+    # stack copy. GCC encodes it as "mvn #0x28000000" (or a literal pool word,
+    # printed as negative number).
+    body = re.search(r"_Z15hwreg_test_gpiov:\n(.*?)\n\s*bx\s+lr", res.stdout, re.S)
+    code = body.group(1) if body else ""
+    ok = body is not None \
+        and (re.search(r"mvn\s+r\d+, #671088640", code) or "-671088641" in res.stdout) \
+        and not re.search(r"\bbl\b|\bsp\b", code) and len(re.findall(r"\bstr\b", code)) == 1
+    print(f"{'ok  ' if ok else 'FAIL'}  GPIO DynVal: one store of 0xD7FFFFFF, no calls, no stack")
+    failed += not ok
 
     for define, expect in NEGATIVE.items():
         res = compile_(gxx, [define])

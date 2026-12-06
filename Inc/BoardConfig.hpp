@@ -8,10 +8,14 @@
 #ifndef BOARDCONFIG_HPP_
 #define BOARDCONFIG_HPP_
 
+#include <cstddef>
 #include <cstdint>
 #include "HwReg/stm32h533/rcc.hpp"
+#include "HwReg/stm32h533/tim2_tim5.hpp"
+#include "HwReg/stm32h533/usart.hpp"
 #include "stm32h5xx.h"
-#include "SPI_Master.h"
+#include "Spi.hpp"
+#include "RS485.hpp"
 #include "BoardPins.hpp"
 
 /*
@@ -95,10 +99,35 @@ namespace BusConfig
 {
 using rcc = hw::rcc;
 
-constexpr auto prescalers = rcc::CFGR2::HPRE::Div1
-                          | rcc::CFGR2::PPRE1::Div1
-                          | rcc::CFGR2::PPRE2::Div1
-                          | rcc::CFGR2::PPRE3::Div1;
+constexpr auto ahb  = rcc::CFGR2::HPRE::E::Div1;
+constexpr auto apb1 = rcc::CFGR2::PPRE1::E::Div1;
+constexpr auto apb2 = rcc::CFGR2::PPRE2::E::Div1;
+constexpr auto apb3 = rcc::CFGR2::PPRE3::E::Div1;
+
+constexpr auto prescalers = rcc::CFGR2::HPRE::val(ahb)
+                          | rcc::CFGR2::PPRE1::val(apb1)
+                          | rcc::CFGR2::PPRE2::val(apb2)
+                          | rcc::CFGR2::PPRE3::val(apb3);
+}
+
+// Free-running 32-bit microsecond counter for MicroTimer (wraps after ~71.6 min)
+namespace MicroTimerConfig
+{
+using tim = hw::tim2;  // hw::tim2 or hw::tim5 (32-bit timers), see initMicroTimer() in Board.cpp
+using rcc = hw::rcc;
+
+constexpr uint32_t tickFrequency = 1'000'000;  // 1 tick = 1 us
+
+// RM0481 RCC_CFGR1.TIMPRE = 0 (reset value, never changed): the timer kernel
+// clock equals rcc_hclk1 if the APB1 prescaler is /1 or /2. With AHB /1 that
+// is the system clock: 250 MHz, NOT 2 x APB1 = 500 MHz.
+static_assert(BusConfig::ahb == rcc::CFGR2::HPRE::E::Div1
+              && (BusConfig::apb1 == rcc::CFGR2::PPRE1::E::Div1 || BusConfig::apb1 == rcc::CFGR2::PPRE1::E::Div2),
+              "Timer kernel clock formula below assumes AHB /1 and APB1 /1 or /2");
+constexpr uint32_t kernelFrequency = PllConfig::sysFrequency;
+
+static_assert(kernelFrequency % tickFrequency == 0, "Timer kernel clock must be a multiple of the tick frequency");
+constexpr uint32_t prescaler = kernelFrequency / tickFrequency;  // 250 -> PSC register = 249
 }
 
 // MCO1 outputs the HSE undivided (measurement point for the oscillator)
@@ -109,36 +138,54 @@ using rcc = hw::rcc;
 constexpr auto config = rcc::CFGR1::MCO1SEL::HSE | rcc::CFGR1::MCO1PRE::val(1);
 }
 
+// RM0481 RCC_CCIPR3.SPI1SEL/SPI3SEL = 0 (reset value, never changed): the SPI
+// kernel clock is pll1_q_ck.
+constexpr uint32_t spiKernelFrequency = PllConfig::spiKernelFrequency;
+
+// W5500 on SPI1, transfers from 16 bytes on by GPDMA1 channel 0 (RX) / 1 (TX)
 namespace WzIfConfig
 {
+using bus = Spi::Bus<hw::spi1, hw::gpdma1::C0, hw::gpdma1::C1>;
 constexpr BoardPins::Pin csPin = BoardPins::Pin::W_CS_N;
-SPI_TypeDef * const spi = SPI1;
-constexpr SPI_Master::SPI_Config spiConfig = {
-    SPI_Master::Prescaler::DIV_4,
-    SPI_Master::SPI_Mode::MODE_0,
-    SPI_Master::BitOrder::MSB_FIRST
-};
+constexpr Spi::Config spiConfig = { Spi::Prescaler::Div4, Spi::Mode::Mode0, Spi::BitOrder::MsbFirst };
+
+// W5500 datasheet, SPI timing: 33.3 MHz is the tested/guaranteed SCLK (80 MHz theoretical)
+static_assert(Spi::sckFrequency(spiKernelFrequency, spiConfig.prescaler) <= 33'300'000, "W5500: SCLK above 33.3 MHz");
 }
 
+// 93LC86 on SPI3, polled (2..4 byte transfers)
 namespace EepIfConfig
 {
+using bus = Spi::Bus<hw::spi3>;
 constexpr BoardPins::Pin csPin = BoardPins::Pin::EEP_CS;
-SPI_TypeDef * const spi = SPI3;
-constexpr SPI_Master::SPI_Config spiConfig = {
-    SPI_Master::Prescaler::DIV_64,
-    SPI_Master::SPI_Mode::MODE_0,
-	SPI_Master::BitOrder::MSB_FIRST
-};
+constexpr Spi::Config spiConfig = { Spi::Prescaler::Div64, Spi::Mode::Mode0, Spi::BitOrder::MsbFirst };
+
+// 93LC86 datasheet, AC characteristics: FCLK max 2 MHz at 2.5 V <= VCC < 4.5 V
+static_assert(Spi::sckFrequency(spiKernelFrequency, spiConfig.prescaler) <= 2'000'000, "93LC86: clock above 2 MHz");
 }
 
 namespace ModbusConfig
 {
-USART_TypeDef * const usart = USART2;
+using usart = hw::usart2;
+using rcc = hw::rcc;
+
 constexpr uint32_t baudrate = 9600;
-constexpr uint8_t bitsPerByte = 10; //8N1: 1 Startbit + 8 Databist + 1 Stopbit
+constexpr auto parity = RS485Line::Parity::None;
+constexpr auto stopBits = RS485Line::StopBits::One;
+constexpr uint8_t bitsPerByte = RS485Line::bitsPerByte(parity, stopBits);  // 8N1: 10
+constexpr size_t rxBufferSize = 256;
+
+// RM0481 RCC_CCIPR1.USART2SEL = 0 (reset value, never changed): the kernel
+// clock is rcc_pclk1 = HCLK / APB1 prescaler.
+static_assert(BusConfig::ahb == rcc::CFGR2::HPRE::E::Div1 && BusConfig::apb1 == rcc::CFGR2::PPRE1::E::Div1,
+              "USART2 kernel clock formula below assumes AHB /1 and APB1 /1");
+constexpr uint32_t kernelFrequency = PllConfig::sysFrequency;
 }
 
-TIM_TypeDef * const microTim = TIM2;
+// CMSIS view of the same timer for MicroTimer. Derived from MicroTimerConfig::tim
+// so both can never name different timers (CR1 is at offset 0 = timer base).
+static_assert(offsetof(TIM_TypeDef, CR1) == 0);
+TIM_TypeDef * const microTim = reinterpret_cast<TIM_TypeDef *>(MicroTimerConfig::tim::CR1::address);
 
 
 #endif /* BOARDCONFIG_HPP_ */

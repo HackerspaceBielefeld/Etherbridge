@@ -1,6 +1,6 @@
 // GENERATED FILE - DO NOT EDIT.
 // Source: STM32H533.svd (SVD version 1.3) + stm32h533.toml, generator: Tools/HwReg/svd2hwreg.py
-// Peripheral: RCC / RCC_S - RCC address block description
+// Peripheral: RCC - RCC address block description
 
 #ifndef HWREG_HW_RCC_HPP_
 #define HWREG_HW_RCC_HPP_
@@ -11,6 +11,172 @@ namespace hw
 {
 namespace detail
 {
+namespace Rcc_enums
+{
+/// CR.HSIDIV: HSI clock divider
+enum class CR_HSIDIV_E : uint32_t
+{
+    Div1 = 0,  ///< division by 1, hsi_ck, hsi_ker_ck = 64 MHz
+    Div2 = 1,  ///< division by 2, hsi_ck, hsi_ker_ck = 32 MHz (default after reset)
+    Div4 = 2,  ///< division by 4, hsi_ck, hsi_ker_ck = 16 MHz
+    Div8 = 3,  ///< division by 8, hsi_ck, hsi_ker_ck = 8 MHz
+};
+
+/// CR.HSEEXT: external high speed clock type in Bypass mode
+enum class CR_HSEEXT_E : uint32_t
+{
+    Analog = 0,  ///< HSE in analog mode (default after reset)
+    Digital = 1,  ///< HSE in digital mode
+};
+
+/// CFGR1.SW: system clock and trace clock switch
+enum class CFGR1_SW_E : uint32_t
+{
+    HSI = 0,  ///< HSI selected as system clock (hsi_ck) (default after reset)
+    CSI = 1,  ///< CSI selected as system clock (csi_ck)
+    HSE = 2,  ///< HSE selected as system clock (hse_ck)
+    PLL1 = 3,  ///< PLL1 selected as system clock (pll1_p_ck for sys_ck)
+};
+
+/// CFGR1.SWS: system clock switch status
+enum class CFGR1_SWS_E : uint32_t
+{
+    HSI = 0,
+    CSI = 1,  ///< CSI used as system clock (csi_ck)
+    HSE = 2,  ///< HSE used as system clock (hse_ck)
+    PLL1 = 3,  ///< PLL1 used as system clock (pll1_p_ck)
+};
+
+/// CFGR1.MCO1SEL: Microcontroller clock output 1
+enum class CFGR1_MCO1SEL_E : uint32_t
+{
+    HSI = 0,  ///< HSI clock selected (hsi_ck) (default after reset)
+    LSE = 1,  ///< LSE oscillator clock selected (lse_ck)
+    HSE = 2,  ///< HSE clock selected (hse_ck)
+    PLL1Q = 3,  ///< PLL1 clock selected (pll1_q_ck)
+    HSI48 = 4,  ///< HSI48 clock selected (hsi48_ck)
+};
+
+/// CFGR2.HPRE: AHB prescaler
+enum class CFGR2_HPRE_E : uint32_t
+{
+    Div1 = 0,
+    Div2 = 8,  ///< rcc_hclk = sys_ck / 2
+    Div4 = 9,  ///< rcc_hclk = sys_ck / 4
+    Div8 = 10,  ///< rcc_hclk = sys_ck / 8
+    Div16 = 11,  ///< rcc_hclk = sys_ck / 16
+    Div64 = 12,  ///< rcc_hclk = sys_ck / 64
+    Div128 = 13,  ///< rcc_hclk = sys_ck / 128
+    Div256 = 14,  ///< rcc_hclk = sys_ck / 256
+    Div512 = 15,  ///< rcc_hclk = sys_ck / 512
+};
+
+/// CFGR2.PPRE1: APB low-speed prescaler (APB1)
+enum class CFGR2_PPRE1_E : uint32_t
+{
+    Div1 = 0,
+    Div2 = 4,  ///< rcc_pclk1 = rcc_hclk1 / 2
+    Div4 = 5,  ///< rcc_pclk1 = rcc_hclk1 / 4
+    Div8 = 6,  ///< rcc_pclk1 = rcc_hclk1 / 8
+    Div16 = 7,  ///< rcc_pclk1 = rcc_hclk1 / 16
+};
+
+/// CFGR2.PPRE2: APB high-speed prescaler (APB2)
+enum class CFGR2_PPRE2_E : uint32_t
+{
+    Div1 = 0,
+    Div2 = 4,  ///< rcc_pclk2 = rcc_hclk1 / 2
+    Div4 = 5,  ///< rcc_pclk2 = rcc_hclk1 / 4
+    Div8 = 6,  ///< rcc_pclk2 = rcc_hclk1 / 8
+    Div16 = 7,  ///< rcc_pclk2 = rcc_hclk1 / 16
+};
+
+/// CFGR2.PPRE3: APB low-speed prescaler (APB3)
+enum class CFGR2_PPRE3_E : uint32_t
+{
+    Div1 = 0,
+    Div2 = 4,  ///< rcc_pclk3 = rcc_hclk1 / 2
+    Div4 = 5,  ///< rcc_pclk3 = rcc_hclk1 / 4
+    Div8 = 6,  ///< rcc_pclk3 = rcc_hclk1 / 8
+    Div16 = 7,  ///< rcc_pclk3 = rcc_hclk1 / 16
+};
+
+/// PLL1CFGR.PLL1SRC: PLL1M and PLLs clock source selection
+enum class PLL1CFGR_PLL1SRC_E : uint32_t
+{
+    None = 0,  ///< no clock send to PLL1M divider and PLLs (default after reset).
+    HSI = 1,  ///< HSI selected as PLL clock (hsi_ck)
+    CSI = 2,  ///< CSI selected as PLL clock (csi_ck)
+    HSE = 3,  ///< HSE selected as PLL clock (hse_ck)
+};
+
+/// PLL1CFGR.PLL1RGE: PLL1 input frequency range
+enum class PLL1CFGR_PLL1RGE_E : uint32_t
+{
+    MHz1_2 = 0,  ///< PLL1 input (ref1_ck) clock range frequency between 1 and 2 MHz (default after reset)
+    MHz2_4 = 1,  ///< PLL1 input (ref1_ck) clock range frequency between 2 and 4 MHz
+    MHz4_8 = 2,  ///< PLL1 input (ref1_ck) clock range frequency between 4 and 8 MHz
+    MHz8_16 = 3,  ///< PLL1 input (ref1_ck) clock range frequency between 8 and 16 MHz
+};
+
+/// PLL1CFGR.PLL1VCOSEL: PLL1 VCO selection
+enum class PLL1CFGR_PLL1VCOSEL_E : uint32_t
+{
+    Wide = 0,  ///< wide VCO range: 192 to 836 MHz (default after reset)
+    Medium = 1,  ///< medium VCO range: 150 to 420 MHz
+};
+
+/// PLL2CFGR.PLL2SRC: PLL2M and PLLs clock source selection
+enum class PLL2CFGR_PLL2SRC_E : uint32_t
+{
+    None = 0,  ///< no clock send to PLL2M divider and PLLs (default after reset)
+    HSI = 1,  ///< HSI selected as PLL clock (hsi_ck)
+    CSI = 2,  ///< CSI selected as PLL clock (csi_ck)
+    HSE = 3,  ///< HSE selected as PLL clock (hse_ck)
+};
+
+/// PLL2CFGR.PLL2RGE: PLL2 input frequency range
+enum class PLL2CFGR_PLL2RGE_E : uint32_t
+{
+    MHz1_2 = 0,  ///< PLL2 input (ref2_ck) clock range frequency between 1 and 2 MHz (default after reset) 01: PLL2 input (ref2_ck) clock range frequency between 2 and 4 MHz
+    MHz2_4 = 1,
+    MHz4_8 = 2,  ///< PLL2 input (ref2_ck) clock range frequency between 4 and 8 MHz
+    MHz8_16 = 3,  ///< PLL2 input (ref2_ck) clock range frequency between 8 and 16 MHz
+};
+
+/// PLL2CFGR.PLL2VCOSEL: PLL2 VCO selection
+enum class PLL2CFGR_PLL2VCOSEL_E : uint32_t
+{
+    Wide = 0,  ///< wide VCO range 192 to 836 MHz (default after reset)
+    Medium = 1,  ///< medium VCO range 150 to 420 MHz
+};
+
+/// PLL3CFGR.PLL3SRC: PLL3M and PLLs clock source selection
+enum class PLL3CFGR_PLL3SRC_E : uint32_t
+{
+    None = 0,  ///< no clock send to PLL3M divider and PLLs (default after reset)
+    HSI = 1,  ///< HSI selected as PLL clock (hsi_ck)
+    CSI = 2,  ///< CSI selected as PLL clock (csi_ck)
+    HSE = 3,  ///< HSE selected as PLL clock (hse_ck)
+};
+
+/// PLL3CFGR.PLL3RGE: PLL3 input frequency range
+enum class PLL3CFGR_PLL3RGE_E : uint32_t
+{
+    MHz1_2 = 0,  ///< PLL3 input (ref3_ck) clock range frequency between 1 and 2 MHz (default after reset)
+    MHz2_4 = 1,  ///< PLL3 input (ref3_ck) clock range frequency between 2 and 4 MHz
+    MHz4_8 = 2,  ///< PLL3 input (ref3_ck) clock range frequency between 4 and 8 MHz
+    MHz8_16 = 3,  ///< PLL3 input (ref3_ck) clock range frequency between 8 and 16 MHz
+};
+
+/// PLL3CFGR.PLL3VCOSEL: PLL3 VCO selection
+enum class PLL3CFGR_PLL3VCOSEL_E : uint32_t
+{
+    Wide = 0,  ///< wide VCO range 192 to 836 MHz (default after reset)
+    Medium = 1,  ///< medium VCO range 150 to 420 MHz
+};
+} // namespace Rcc_enums
+
 template<uintptr_t Base>
 struct Rcc_
 {
@@ -39,16 +205,9 @@ struct Rcc_
         };
 
         /// HSI clock divider
-        enum class HSIDIV_E : uint32_t
+        struct HSIDIV : hwreg::Field<CR, 0x00000018u, Rcc_enums::CR_HSIDIV_E, hwreg::Access::ReadWrite>
         {
-            Div1 = 0,  ///< division by 1, hsi_ck, hsi_ker_ck = 64 MHz
-            Div2 = 1,  ///< division by 2, hsi_ck, hsi_ker_ck = 32 MHz (default after reset)
-            Div4 = 2,  ///< division by 4, hsi_ck, hsi_ker_ck = 16 MHz
-            Div8 = 3,  ///< division by 8, hsi_ck, hsi_ker_ck = 8 MHz
-        };
-        struct HSIDIV : hwreg::Field<CR, 0x00000018u, HSIDIV_E, hwreg::Access::ReadWrite>
-        {
-            using E = HSIDIV_E;
+            using E = Rcc_enums::CR_HSIDIV_E;
             static constexpr auto Div1 = HSIDIV::val(E::Div1);
             static constexpr auto Div2 = HSIDIV::val(E::Div2);
             static constexpr auto Div4 = HSIDIV::val(E::Div4);
@@ -126,14 +285,9 @@ struct Rcc_
         };
 
         /// external high speed clock type in Bypass mode
-        enum class HSEEXT_E : uint32_t
+        struct HSEEXT : hwreg::Field<CR, 0x00100000u, Rcc_enums::CR_HSEEXT_E, hwreg::Access::ReadWrite>
         {
-            Analog = 0,  ///< HSE in analog mode (default after reset)
-            Digital = 1,  ///< HSE in digital mode
-        };
-        struct HSEEXT : hwreg::Field<CR, 0x00100000u, HSEEXT_E, hwreg::Access::ReadWrite>
-        {
-            using E = HSEEXT_E;
+            using E = Rcc_enums::CR_HSEEXT_E;
             static constexpr auto Analog = HSEEXT::val(E::Analog);
             static constexpr auto Digital = HSEEXT::val(E::Digital);
         };
@@ -212,16 +366,9 @@ struct Rcc_
     struct CFGR1 : hwreg::Reg<Base + 0x01cu, 0x00000000u, hwreg::Access::ReadWrite>
     {
         /// system clock and trace clock switch
-        enum class SW_E : uint32_t
+        struct SW : hwreg::Field<CFGR1, 0x00000003u, Rcc_enums::CFGR1_SW_E, hwreg::Access::ReadWrite>
         {
-            HSI = 0,  ///< HSI selected as system clock (hsi_ck) (default after reset)
-            CSI = 1,  ///< CSI selected as system clock (csi_ck)
-            HSE = 2,  ///< HSE selected as system clock (hse_ck)
-            PLL1 = 3,  ///< PLL1 selected as system clock (pll1_p_ck for sys_ck)
-        };
-        struct SW : hwreg::Field<CFGR1, 0x00000003u, SW_E, hwreg::Access::ReadWrite>
-        {
-            using E = SW_E;
+            using E = Rcc_enums::CFGR1_SW_E;
             static constexpr auto HSI = SW::val(E::HSI);
             static constexpr auto CSI = SW::val(E::CSI);
             static constexpr auto HSE = SW::val(E::HSE);
@@ -229,16 +376,9 @@ struct Rcc_
         };
 
         /// system clock switch status
-        enum class SWS_E : uint32_t
+        struct SWS : hwreg::Field<CFGR1, 0x00000018u, Rcc_enums::CFGR1_SWS_E, hwreg::Access::ReadOnly>
         {
-            HSI = 0,
-            CSI = 1,  ///< CSI used as system clock (csi_ck)
-            HSE = 2,  ///< HSE used as system clock (hse_ck)
-            PLL1 = 3,  ///< PLL1 used as system clock (pll1_p_ck)
-        };
-        struct SWS : hwreg::Field<CFGR1, 0x00000018u, SWS_E, hwreg::Access::ReadOnly>
-        {
-            using E = SWS_E;
+            using E = Rcc_enums::CFGR1_SWS_E;
             static constexpr auto HSI = SWS::is(E::HSI);
             static constexpr auto CSI = SWS::is(E::CSI);
             static constexpr auto HSE = SWS::is(E::HSE);
@@ -280,17 +420,9 @@ struct Rcc_
         struct MCO1PRE : hwreg::Field<CFGR1, 0x003c0000u, uint32_t, hwreg::Access::ReadWrite, hwreg::Range<1, 15>> {};
 
         /// Microcontroller clock output 1
-        enum class MCO1SEL_E : uint32_t
+        struct MCO1SEL : hwreg::Field<CFGR1, 0x01c00000u, Rcc_enums::CFGR1_MCO1SEL_E, hwreg::Access::ReadWrite>
         {
-            HSI = 0,  ///< HSI clock selected (hsi_ck) (default after reset)
-            LSE = 1,  ///< LSE oscillator clock selected (lse_ck)
-            HSE = 2,  ///< HSE clock selected (hse_ck)
-            PLL1Q = 3,  ///< PLL1 clock selected (pll1_q_ck)
-            HSI48 = 4,  ///< HSI48 clock selected (hsi48_ck)
-        };
-        struct MCO1SEL : hwreg::Field<CFGR1, 0x01c00000u, MCO1SEL_E, hwreg::Access::ReadWrite>
-        {
-            using E = MCO1SEL_E;
+            using E = Rcc_enums::CFGR1_MCO1SEL_E;
             static constexpr auto HSI = MCO1SEL::val(E::HSI);
             static constexpr auto LSE = MCO1SEL::val(E::LSE);
             static constexpr auto HSE = MCO1SEL::val(E::HSE);
@@ -315,21 +447,9 @@ struct Rcc_
     struct CFGR2 : hwreg::Reg<Base + 0x020u, 0x00000000u, hwreg::Access::ReadWrite>
     {
         /// AHB prescaler
-        enum class HPRE_E : uint32_t
+        struct HPRE : hwreg::Field<CFGR2, 0x0000000fu, Rcc_enums::CFGR2_HPRE_E, hwreg::Access::ReadWrite>
         {
-            Div1 = 0,
-            Div2 = 8,  ///< rcc_hclk = sys_ck / 2
-            Div4 = 9,  ///< rcc_hclk = sys_ck / 4
-            Div8 = 10,  ///< rcc_hclk = sys_ck / 8
-            Div16 = 11,  ///< rcc_hclk = sys_ck / 16
-            Div64 = 12,  ///< rcc_hclk = sys_ck / 64
-            Div128 = 13,  ///< rcc_hclk = sys_ck / 128
-            Div256 = 14,  ///< rcc_hclk = sys_ck / 256
-            Div512 = 15,  ///< rcc_hclk = sys_ck / 512
-        };
-        struct HPRE : hwreg::Field<CFGR2, 0x0000000fu, HPRE_E, hwreg::Access::ReadWrite>
-        {
-            using E = HPRE_E;
+            using E = Rcc_enums::CFGR2_HPRE_E;
             static constexpr auto Div1 = HPRE::val(E::Div1);
             static constexpr auto Div2 = HPRE::val(E::Div2);
             static constexpr auto Div4 = HPRE::val(E::Div4);
@@ -342,17 +462,9 @@ struct Rcc_
         };
 
         /// APB low-speed prescaler (APB1)
-        enum class PPRE1_E : uint32_t
+        struct PPRE1 : hwreg::Field<CFGR2, 0x00000070u, Rcc_enums::CFGR2_PPRE1_E, hwreg::Access::ReadWrite>
         {
-            Div1 = 0,
-            Div2 = 4,  ///< rcc_pclk1 = rcc_hclk1 / 2
-            Div4 = 5,  ///< rcc_pclk1 = rcc_hclk1 / 4
-            Div8 = 6,  ///< rcc_pclk1 = rcc_hclk1 / 8
-            Div16 = 7,  ///< rcc_pclk1 = rcc_hclk1 / 16
-        };
-        struct PPRE1 : hwreg::Field<CFGR2, 0x00000070u, PPRE1_E, hwreg::Access::ReadWrite>
-        {
-            using E = PPRE1_E;
+            using E = Rcc_enums::CFGR2_PPRE1_E;
             static constexpr auto Div1 = PPRE1::val(E::Div1);
             static constexpr auto Div2 = PPRE1::val(E::Div2);
             static constexpr auto Div4 = PPRE1::val(E::Div4);
@@ -361,17 +473,9 @@ struct Rcc_
         };
 
         /// APB high-speed prescaler (APB2)
-        enum class PPRE2_E : uint32_t
+        struct PPRE2 : hwreg::Field<CFGR2, 0x00000700u, Rcc_enums::CFGR2_PPRE2_E, hwreg::Access::ReadWrite>
         {
-            Div1 = 0,
-            Div2 = 4,  ///< rcc_pclk2 = rcc_hclk1 / 2
-            Div4 = 5,  ///< rcc_pclk2 = rcc_hclk1 / 4
-            Div8 = 6,  ///< rcc_pclk2 = rcc_hclk1 / 8
-            Div16 = 7,  ///< rcc_pclk2 = rcc_hclk1 / 16
-        };
-        struct PPRE2 : hwreg::Field<CFGR2, 0x00000700u, PPRE2_E, hwreg::Access::ReadWrite>
-        {
-            using E = PPRE2_E;
+            using E = Rcc_enums::CFGR2_PPRE2_E;
             static constexpr auto Div1 = PPRE2::val(E::Div1);
             static constexpr auto Div2 = PPRE2::val(E::Div2);
             static constexpr auto Div4 = PPRE2::val(E::Div4);
@@ -380,17 +484,9 @@ struct Rcc_
         };
 
         /// APB low-speed prescaler (APB3)
-        enum class PPRE3_E : uint32_t
+        struct PPRE3 : hwreg::Field<CFGR2, 0x00007000u, Rcc_enums::CFGR2_PPRE3_E, hwreg::Access::ReadWrite>
         {
-            Div1 = 0,
-            Div2 = 4,  ///< rcc_pclk3 = rcc_hclk1 / 2
-            Div4 = 5,  ///< rcc_pclk3 = rcc_hclk1 / 4
-            Div8 = 6,  ///< rcc_pclk3 = rcc_hclk1 / 8
-            Div16 = 7,  ///< rcc_pclk3 = rcc_hclk1 / 16
-        };
-        struct PPRE3 : hwreg::Field<CFGR2, 0x00007000u, PPRE3_E, hwreg::Access::ReadWrite>
-        {
-            using E = PPRE3_E;
+            using E = Rcc_enums::CFGR2_PPRE3_E;
             static constexpr auto Div1 = PPRE3::val(E::Div1);
             static constexpr auto Div2 = PPRE3::val(E::Div2);
             static constexpr auto Div4 = PPRE3::val(E::Div4);
@@ -445,16 +541,9 @@ struct Rcc_
     struct PLL1CFGR : hwreg::Reg<Base + 0x028u, 0x00000000u, hwreg::Access::ReadWrite>
     {
         /// PLL1M and PLLs clock source selection
-        enum class PLL1SRC_E : uint32_t
+        struct PLL1SRC : hwreg::Field<PLL1CFGR, 0x00000003u, Rcc_enums::PLL1CFGR_PLL1SRC_E, hwreg::Access::ReadWrite>
         {
-            None = 0,  ///< no clock send to PLL1M divider and PLLs (default after reset).
-            HSI = 1,  ///< HSI selected as PLL clock (hsi_ck)
-            CSI = 2,  ///< CSI selected as PLL clock (csi_ck)
-            HSE = 3,  ///< HSE selected as PLL clock (hse_ck)
-        };
-        struct PLL1SRC : hwreg::Field<PLL1CFGR, 0x00000003u, PLL1SRC_E, hwreg::Access::ReadWrite>
-        {
-            using E = PLL1SRC_E;
+            using E = Rcc_enums::PLL1CFGR_PLL1SRC_E;
             static constexpr auto None = PLL1SRC::val(E::None);
             static constexpr auto HSI = PLL1SRC::val(E::HSI);
             static constexpr auto CSI = PLL1SRC::val(E::CSI);
@@ -462,16 +551,9 @@ struct Rcc_
         };
 
         /// PLL1 input frequency range
-        enum class PLL1RGE_E : uint32_t
+        struct PLL1RGE : hwreg::Field<PLL1CFGR, 0x0000000cu, Rcc_enums::PLL1CFGR_PLL1RGE_E, hwreg::Access::ReadWrite>
         {
-            MHz1_2 = 0,  ///< PLL1 input (ref1_ck) clock range frequency between 1 and 2 MHz (default after reset)
-            MHz2_4 = 1,  ///< PLL1 input (ref1_ck) clock range frequency between 2 and 4 MHz
-            MHz4_8 = 2,  ///< PLL1 input (ref1_ck) clock range frequency between 4 and 8 MHz
-            MHz8_16 = 3,  ///< PLL1 input (ref1_ck) clock range frequency between 8 and 16 MHz
-        };
-        struct PLL1RGE : hwreg::Field<PLL1CFGR, 0x0000000cu, PLL1RGE_E, hwreg::Access::ReadWrite>
-        {
-            using E = PLL1RGE_E;
+            using E = Rcc_enums::PLL1CFGR_PLL1RGE_E;
             static constexpr auto MHz1_2 = PLL1RGE::val(E::MHz1_2);
             static constexpr auto MHz2_4 = PLL1RGE::val(E::MHz2_4);
             static constexpr auto MHz4_8 = PLL1RGE::val(E::MHz4_8);
@@ -486,14 +568,9 @@ struct Rcc_
         };
 
         /// PLL1 VCO selection
-        enum class PLL1VCOSEL_E : uint32_t
+        struct PLL1VCOSEL : hwreg::Field<PLL1CFGR, 0x00000020u, Rcc_enums::PLL1CFGR_PLL1VCOSEL_E, hwreg::Access::ReadWrite>
         {
-            Wide = 0,  ///< wide VCO range: 192 to 836 MHz (default after reset)
-            Medium = 1,  ///< medium VCO range: 150 to 420 MHz
-        };
-        struct PLL1VCOSEL : hwreg::Field<PLL1CFGR, 0x00000020u, PLL1VCOSEL_E, hwreg::Access::ReadWrite>
-        {
-            using E = PLL1VCOSEL_E;
+            using E = Rcc_enums::PLL1CFGR_PLL1VCOSEL_E;
             static constexpr auto Wide = PLL1VCOSEL::val(E::Wide);
             static constexpr auto Medium = PLL1VCOSEL::val(E::Medium);
         };
@@ -527,16 +604,9 @@ struct Rcc_
     struct PLL2CFGR : hwreg::Reg<Base + 0x02cu, 0x00000000u, hwreg::Access::ReadWrite>
     {
         /// PLL2M and PLLs clock source selection
-        enum class PLL2SRC_E : uint32_t
+        struct PLL2SRC : hwreg::Field<PLL2CFGR, 0x00000003u, Rcc_enums::PLL2CFGR_PLL2SRC_E, hwreg::Access::ReadWrite>
         {
-            None = 0,  ///< no clock send to PLL2M divider and PLLs (default after reset)
-            HSI = 1,  ///< HSI selected as PLL clock (hsi_ck)
-            CSI = 2,  ///< CSI selected as PLL clock (csi_ck)
-            HSE = 3,  ///< HSE selected as PLL clock (hse_ck)
-        };
-        struct PLL2SRC : hwreg::Field<PLL2CFGR, 0x00000003u, PLL2SRC_E, hwreg::Access::ReadWrite>
-        {
-            using E = PLL2SRC_E;
+            using E = Rcc_enums::PLL2CFGR_PLL2SRC_E;
             static constexpr auto None = PLL2SRC::val(E::None);
             static constexpr auto HSI = PLL2SRC::val(E::HSI);
             static constexpr auto CSI = PLL2SRC::val(E::CSI);
@@ -544,16 +614,9 @@ struct Rcc_
         };
 
         /// PLL2 input frequency range
-        enum class PLL2RGE_E : uint32_t
+        struct PLL2RGE : hwreg::Field<PLL2CFGR, 0x0000000cu, Rcc_enums::PLL2CFGR_PLL2RGE_E, hwreg::Access::ReadWrite>
         {
-            MHz1_2 = 0,  ///< PLL2 input (ref2_ck) clock range frequency between 1 and 2 MHz (default after reset) 01: PLL2 input (ref2_ck) clock range frequency between 2 and 4 MHz
-            MHz2_4 = 1,
-            MHz4_8 = 2,  ///< PLL2 input (ref2_ck) clock range frequency between 4 and 8 MHz
-            MHz8_16 = 3,  ///< PLL2 input (ref2_ck) clock range frequency between 8 and 16 MHz
-        };
-        struct PLL2RGE : hwreg::Field<PLL2CFGR, 0x0000000cu, PLL2RGE_E, hwreg::Access::ReadWrite>
-        {
-            using E = PLL2RGE_E;
+            using E = Rcc_enums::PLL2CFGR_PLL2RGE_E;
             static constexpr auto MHz1_2 = PLL2RGE::val(E::MHz1_2);
             static constexpr auto MHz2_4 = PLL2RGE::val(E::MHz2_4);
             static constexpr auto MHz4_8 = PLL2RGE::val(E::MHz4_8);
@@ -568,14 +631,9 @@ struct Rcc_
         };
 
         /// PLL2 VCO selection
-        enum class PLL2VCOSEL_E : uint32_t
+        struct PLL2VCOSEL : hwreg::Field<PLL2CFGR, 0x00000020u, Rcc_enums::PLL2CFGR_PLL2VCOSEL_E, hwreg::Access::ReadWrite>
         {
-            Wide = 0,  ///< wide VCO range 192 to 836 MHz (default after reset)
-            Medium = 1,  ///< medium VCO range 150 to 420 MHz
-        };
-        struct PLL2VCOSEL : hwreg::Field<PLL2CFGR, 0x00000020u, PLL2VCOSEL_E, hwreg::Access::ReadWrite>
-        {
-            using E = PLL2VCOSEL_E;
+            using E = Rcc_enums::PLL2CFGR_PLL2VCOSEL_E;
             static constexpr auto Wide = PLL2VCOSEL::val(E::Wide);
             static constexpr auto Medium = PLL2VCOSEL::val(E::Medium);
         };
@@ -609,16 +667,9 @@ struct Rcc_
     struct PLL3CFGR : hwreg::Reg<Base + 0x030u, 0x00000000u, hwreg::Access::ReadWrite>
     {
         /// PLL3M and PLLs clock source selection
-        enum class PLL3SRC_E : uint32_t
+        struct PLL3SRC : hwreg::Field<PLL3CFGR, 0x00000003u, Rcc_enums::PLL3CFGR_PLL3SRC_E, hwreg::Access::ReadWrite>
         {
-            None = 0,  ///< no clock send to PLL3M divider and PLLs (default after reset)
-            HSI = 1,  ///< HSI selected as PLL clock (hsi_ck)
-            CSI = 2,  ///< CSI selected as PLL clock (csi_ck)
-            HSE = 3,  ///< HSE selected as PLL clock (hse_ck)
-        };
-        struct PLL3SRC : hwreg::Field<PLL3CFGR, 0x00000003u, PLL3SRC_E, hwreg::Access::ReadWrite>
-        {
-            using E = PLL3SRC_E;
+            using E = Rcc_enums::PLL3CFGR_PLL3SRC_E;
             static constexpr auto None = PLL3SRC::val(E::None);
             static constexpr auto HSI = PLL3SRC::val(E::HSI);
             static constexpr auto CSI = PLL3SRC::val(E::CSI);
@@ -626,16 +677,9 @@ struct Rcc_
         };
 
         /// PLL3 input frequency range
-        enum class PLL3RGE_E : uint32_t
+        struct PLL3RGE : hwreg::Field<PLL3CFGR, 0x0000000cu, Rcc_enums::PLL3CFGR_PLL3RGE_E, hwreg::Access::ReadWrite>
         {
-            MHz1_2 = 0,  ///< PLL3 input (ref3_ck) clock range frequency between 1 and 2 MHz (default after reset)
-            MHz2_4 = 1,  ///< PLL3 input (ref3_ck) clock range frequency between 2 and 4 MHz
-            MHz4_8 = 2,  ///< PLL3 input (ref3_ck) clock range frequency between 4 and 8 MHz
-            MHz8_16 = 3,  ///< PLL3 input (ref3_ck) clock range frequency between 8 and 16 MHz
-        };
-        struct PLL3RGE : hwreg::Field<PLL3CFGR, 0x0000000cu, PLL3RGE_E, hwreg::Access::ReadWrite>
-        {
-            using E = PLL3RGE_E;
+            using E = Rcc_enums::PLL3CFGR_PLL3RGE_E;
             static constexpr auto MHz1_2 = PLL3RGE::val(E::MHz1_2);
             static constexpr auto MHz2_4 = PLL3RGE::val(E::MHz2_4);
             static constexpr auto MHz4_8 = PLL3RGE::val(E::MHz4_8);
@@ -650,14 +694,9 @@ struct Rcc_
         };
 
         /// PLL3 VCO selection
-        enum class PLL3VCOSEL_E : uint32_t
+        struct PLL3VCOSEL : hwreg::Field<PLL3CFGR, 0x00000020u, Rcc_enums::PLL3CFGR_PLL3VCOSEL_E, hwreg::Access::ReadWrite>
         {
-            Wide = 0,  ///< wide VCO range 192 to 836 MHz (default after reset)
-            Medium = 1,  ///< medium VCO range 150 to 420 MHz
-        };
-        struct PLL3VCOSEL : hwreg::Field<PLL3CFGR, 0x00000020u, PLL3VCOSEL_E, hwreg::Access::ReadWrite>
-        {
-            using E = PLL3VCOSEL_E;
+            using E = Rcc_enums::PLL3CFGR_PLL3VCOSEL_E;
             static constexpr auto Wide = PLL3VCOSEL::val(E::Wide);
             static constexpr auto Medium = PLL3VCOSEL::val(E::Medium);
         };
@@ -3455,7 +3494,7 @@ struct Rcc_
 };
 } // namespace detail
 
-/// RCC address block description
+/// RCC: RCC address block description
 using rcc = detail::Rcc_<hwreg::secure ? 0x54020c00u : 0x44020c00u>;
 
 } // namespace hw

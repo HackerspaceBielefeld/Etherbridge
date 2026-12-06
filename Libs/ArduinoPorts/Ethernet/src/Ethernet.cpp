@@ -35,21 +35,21 @@ int EthernetClass::begin(uint8_t *mac, unsigned long timeout, unsigned long resp
 
 	// Initialise the basic info
 	if (W5100.init() == 0) return 0;
-	while(wzChannel.begin() != SUCCESS);
+	wzChannel.begin();
 	W5100.setMACAddress(mac);
 	W5100.setIPAddress(IPAddress(0,0,0,0).raw_address());
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 
 	// Now try to get our config info from a DHCP server
 	int ret = _dhcp->beginWithDHCP(mac, timeout, responseTimeout);
 	if (ret == 1) {
 		// We've successfully found a DHCP server and got our configuration
 		// info, so set things accordingly
-	    while(wzChannel.begin() != SUCCESS);
+	    wzChannel.begin();
 	    W5100.setIPAddress(_dhcp->getLocalIp().raw_address());
 		W5100.setGatewayIp(_dhcp->getGatewayIp().raw_address());
 		W5100.setSubnetMask(_dhcp->getSubnetMask().raw_address());
-		while(wzChannel.end() != SUCCESS);
+		wzChannel.end();
 		_dnsServerAddress = _dhcp->getDnsServerIp();
 		socketPortRand(SysTick_GetMillis());
 	}
@@ -83,12 +83,12 @@ void EthernetClass::begin(uint8_t *mac, IPAddress ip, IPAddress dns, IPAddress g
 void EthernetClass::begin(uint8_t *mac, IPAddress ip, IPAddress dns, IPAddress gateway, IPAddress subnet)
 {
 	if (W5100.init() == 0) return;
-	while(wzChannel.begin() != SUCCESS);
+	wzChannel.begin();
 	W5100.setMACAddress(mac);
 	W5100.setIPAddress(ip.raw_address());
 	W5100.setGatewayIp(gateway.raw_address());
 	W5100.setSubnetMask(subnet.raw_address());
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 	_dnsServerAddress = dns;
 }
 
@@ -129,12 +129,12 @@ int EthernetClass::maintain()
 		case DHCP_CHECK_RENEW_OK:
 		case DHCP_CHECK_REBIND_OK:
 			//we might have got a new IP.
-		    while(wzChannel.begin() != SUCCESS);
+		    wzChannel.begin();
 
 			W5100.setIPAddress(_dhcp->getLocalIp().raw_address());
 			W5100.setGatewayIp(_dhcp->getGatewayIp().raw_address());
 			W5100.setSubnetMask(_dhcp->getSubnetMask().raw_address());
-			while(wzChannel.end() != SUCCESS);
+			wzChannel.end();
 			_dnsServerAddress = _dhcp->getDnsServerIp();
 			break;
 		default:
@@ -148,82 +148,82 @@ int EthernetClass::maintain()
 
 void EthernetClass::MACAddress(uint8_t *mac_address)
 {
-    while(wzChannel.begin() != SUCCESS);
+    wzChannel.begin();
 	W5100.getMACAddress(mac_address);
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 }
 
 IPAddress EthernetClass::localIP()
 {
 	IPAddress ret;
-	while(wzChannel.begin() != SUCCESS);
+	wzChannel.begin();
 	W5100.getIPAddress(ret.raw_address());
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 	return ret;
 }
 
 IPAddress EthernetClass::subnetMask()
 {
 	IPAddress ret;
-	while(wzChannel.begin() != SUCCESS);
+	wzChannel.begin();
 	W5100.getSubnetMask(ret.raw_address());
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 	return ret;
 }
 
 IPAddress EthernetClass::gatewayIP()
 {
 	IPAddress ret;
-	while(wzChannel.begin() != SUCCESS);
+	wzChannel.begin();
 	W5100.getGatewayIp(ret.raw_address());
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 	return ret;
 }
 
 void EthernetClass::setMACAddress(const uint8_t *mac_address)
 {
-    while(wzChannel.begin() != SUCCESS);
+    wzChannel.begin();
 	W5100.setMACAddress(mac_address);
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 }
 
 void EthernetClass::setLocalIP(const IPAddress local_ip)
 {
-    while(wzChannel.begin() != SUCCESS);
+    wzChannel.begin();
 	IPAddress ip = local_ip;
 	W5100.setIPAddress(ip.raw_address());
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 }
 
 void EthernetClass::setSubnetMask(const IPAddress subnet)
 {
-    while(wzChannel.begin() != SUCCESS);
+    wzChannel.begin();
 	IPAddress ip = subnet;
 	W5100.setSubnetMask(ip.raw_address());
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 }
 
 void EthernetClass::setGatewayIP(const IPAddress gateway)
 {
-    while(wzChannel.begin() != SUCCESS);
+    wzChannel.begin();
 	IPAddress ip = gateway;
 	W5100.setGatewayIp(ip.raw_address());
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 }
 
 void EthernetClass::setRetransmissionTimeout(uint16_t milliseconds)
 {
 	if (milliseconds > 6553) milliseconds = 6553;
-	while(wzChannel.begin() != SUCCESS);
+	wzChannel.begin();
 	W5100.setRetransmissionTime(milliseconds * 10);
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 }
 
 void EthernetClass::setRetransmissionCount(uint8_t num)
 {
-    while(wzChannel.begin() != SUCCESS);
+    wzChannel.begin();
 	W5100.setRetransmissionCount(num);
-	while(wzChannel.end() != SUCCESS);
+	wzChannel.end();
 }
 
 

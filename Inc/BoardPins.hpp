@@ -7,15 +7,16 @@
 
 #ifdef STM32H533CETx
 
+#include <cstddef>
 #include <cstdint>
 #include "stm32h5xx.h"
-#include "BitsAndFields.hpp"
+#include "HwReg/stm32h533/gpio.hpp"
 
 class BoardPins
 {
 public:
 
-    //Warning: Values are array indices! Do not change!
+    //Index into pinConf: the order of pinConf must match, checked at compile time.
     enum class Pin : uint8_t
     {
         RS485_DE    = 0,
@@ -77,45 +78,38 @@ public:
         ANALOG  = 3
     };
 
-    constexpr GPIO_TypeDef* getPort(Pin pin)
+    /*
+     * Base address of the GPIO port / position of a pin, for FastIo.
+     * Meant for compile-time use only (constexpr/constinit objects): then
+     * pinConf is read by the compiler only and does not occupy any flash.
+     */
+    static constexpr uintptr_t getPortBase(Pin pin)
     {
         uint8_t pinNr = static_cast<uint8_t>(pin);
         uint8_t portNr = static_cast<uint8_t>(pinConf[pinNr].port);
-        return ports[portNr];
+        return portBase[portNr];
     }
 
-    constexpr uint8_t getPinPos(Pin pin)
+    static constexpr uint8_t getPinPos(Pin pin)
     {
         uint8_t pinNr = static_cast<uint8_t>(pin);
         return pinConf[pinNr].pinPos;
     }
 
+    /**
+     * Configures all pins listed in pinConf. The register values are computed
+     * from pinConf at compile time, each register is written with one store.
+     *
+     * Pins that are not listed keep their reset configuration (analog, except
+     * the debug pins). OTYPER and PUPDR are not touched (reset: push-pull, pull
+     * resistors only on the debug pins PA13/PA14/PA15/PB4).
+     */
     void init()
     {
-        //To prevent glitches, MODER should be set last per port.
-        ports[static_cast<uint8_t>(Port::PORTA)]->OSPEEDR   = getReg(Port::PORTA, ConfField::SpeedReg);
-        ports[static_cast<uint8_t>(Port::PORTA)]->AFR[0]    = getReg(Port::PORTA, ConfField::AflReg);
-        ports[static_cast<uint8_t>(Port::PORTA)]->AFR[1]    = getReg(Port::PORTA, ConfField::AfhReg);
-        ports[static_cast<uint8_t>(Port::PORTA)]->ODR       = getReg(Port::PORTA, ConfField::OdReg);
-        ports[static_cast<uint8_t>(Port::PORTA)]->MODER     = getReg(Port::PORTA, ConfField::ModeReg);
-
-        ports[static_cast<uint8_t>(Port::PORTB)]->OSPEEDR   = getReg(Port::PORTB, ConfField::SpeedReg);
-        ports[static_cast<uint8_t>(Port::PORTB)]->AFR[0]    = getReg(Port::PORTB, ConfField::AflReg);
-        ports[static_cast<uint8_t>(Port::PORTB)]->AFR[1]    = getReg(Port::PORTB, ConfField::AfhReg);
-        ports[static_cast<uint8_t>(Port::PORTB)]->ODR       = getReg(Port::PORTB, ConfField::OdReg);
-        ports[static_cast<uint8_t>(Port::PORTB)]->MODER     = getReg(Port::PORTB, ConfField::ModeReg);
-
-        ports[static_cast<uint8_t>(Port::PORTC)]->OSPEEDR   = getReg(Port::PORTC, ConfField::SpeedReg);
-        ports[static_cast<uint8_t>(Port::PORTC)]->AFR[0]    = getReg(Port::PORTC, ConfField::AflReg);
-        ports[static_cast<uint8_t>(Port::PORTC)]->AFR[1]    = getReg(Port::PORTC, ConfField::AfhReg);
-        ports[static_cast<uint8_t>(Port::PORTC)]->ODR       = getReg(Port::PORTC, ConfField::OdReg);
-        ports[static_cast<uint8_t>(Port::PORTC)]->MODER     = getReg(Port::PORTC, ConfField::ModeReg);
-
-        ports[static_cast<uint8_t>(Port::PORTH)]->OSPEEDR   = getReg(Port::PORTH, ConfField::SpeedReg);
-        ports[static_cast<uint8_t>(Port::PORTH)]->AFR[0]    = getReg(Port::PORTH, ConfField::AflReg);
-        ports[static_cast<uint8_t>(Port::PORTH)]->AFR[1]    = getReg(Port::PORTH, ConfField::AfhReg);
-        ports[static_cast<uint8_t>(Port::PORTH)]->ODR       = getReg(Port::PORTH, ConfField::OdReg);
-        ports[static_cast<uint8_t>(Port::PORTH)]->MODER     = getReg(Port::PORTH, ConfField::ModeReg);
+        initPort<Port::PORTA, hw::gpioa>();
+        initPort<Port::PORTB, hw::gpiob>();
+        initPort<Port::PORTC, hw::gpioc>();
+        initPort<Port::PORTH, hw::gpioh>();
     }
 
 
@@ -131,6 +125,7 @@ private:
 
     struct PinCfg
     {
+        Pin     pin;            //Must equal the index in pinConf
         Port    port    : 2;    //Index in port array
         uint8_t pinPos  : 4;    //Pin pos in port register
         Mode    mode    : 2;    //Pin mode
@@ -142,109 +137,168 @@ private:
 
     constexpr static PinCfg pinConf[] =
     {
-        {Port::PORTA,  1, Mode::AF,     Speed::LS,  7, 0},   //RS485_DE
-        {Port::PORTA,  2, Mode::AF,     Speed::LS,  7, 0},   //RS485_TX
-        {Port::PORTA,  3, Mode::AF,     Speed::LS,  7, 0},   //RS485_RX
+        {Pin::RS485_DE, Port::PORTA,  1, Mode::AF,     Speed::LS,  7, 0},
+        {Pin::RS485_TX, Port::PORTA,  2, Mode::AF,     Speed::LS,  7, 0},
+        {Pin::RS485_RX, Port::PORTA,  3, Mode::AF,     Speed::LS,  7, 0},
 
-        {Port::PORTA,  4, Mode::OUTPUT, Speed::LS,  0, 0},   //WZ_RST_N - initial hold in reset
-        {Port::PORTB, 12, Mode::INPUT,  Speed::LS,  0, 0},   //WZ_INT_N
-        {Port::PORTB, 10, Mode::OUTPUT, Speed::VHS, 0, 1},   //WZ_CS_N  - initial deselected
-        {Port::PORTA,  5, Mode::AF,     Speed::VHS, 5, 0},   //WZ_SCK
-        {Port::PORTA,  6, Mode::AF,     Speed::VHS, 5, 0},   //WZ_MISO
-        {Port::PORTA,  7, Mode::AF,     Speed::VHS, 5, 0},   //WZ_MOSI
-        {Port::PORTA,  8, Mode::AF,     Speed::VHS, 0, 0},   //WZ_CLK
+        {Pin::W_RST_N,  Port::PORTA,  4, Mode::OUTPUT, Speed::LS,  0, 0},   //initial hold in reset
+        {Pin::W_INT_N,  Port::PORTB, 12, Mode::INPUT,  Speed::LS,  0, 0},
+        {Pin::W_CS_N,   Port::PORTB, 10, Mode::OUTPUT, Speed::VHS, 0, 1},   //initial deselected
+        {Pin::W_SCK,    Port::PORTA,  5, Mode::AF,     Speed::VHS, 5, 0},
+        {Pin::W_MISO,   Port::PORTA,  6, Mode::AF,     Speed::VHS, 5, 0},
+        {Pin::W_MOSI,   Port::PORTA,  7, Mode::AF,     Speed::VHS, 5, 0},
+        {Pin::W_CLK,    Port::PORTA,  8, Mode::AF,     Speed::VHS, 0, 0},   //MCO1
 
-        {Port::PORTB, 15, Mode::OUTPUT, Speed::LS,  0, 0},   //EEP_CS
-        {Port::PORTB,  1, Mode::AF,     Speed::LS,  4, 0},   //EEP_SCK
-        {Port::PORTB,  0, Mode::AF,     Speed::LS,  5, 0},   //EEP_MISO
-        {Port::PORTB,  2, Mode::AF,     Speed::LS,  7, 0},   //EEP_MOSI
-        {Port::PORTB, 13, Mode::OUTPUT, Speed::LS,  0, 0},   //EEP_ORG
-        {Port::PORTB, 14, Mode::OUTPUT, Speed::LS,  0, 0},   //EEP_PE
+        {Pin::EEP_CS,   Port::PORTB, 15, Mode::OUTPUT, Speed::LS,  0, 0},
+        {Pin::EEP_SCK,  Port::PORTB,  1, Mode::AF,     Speed::LS,  4, 0},
+        {Pin::EEP_MISO, Port::PORTB,  0, Mode::AF,     Speed::LS,  5, 0},
+        {Pin::EEP_MOSI, Port::PORTB,  2, Mode::AF,     Speed::LS,  7, 0},
+        {Pin::EEP_ORG,  Port::PORTB, 13, Mode::OUTPUT, Speed::LS,  0, 0},
+        {Pin::EEP_PE,   Port::PORTB, 14, Mode::OUTPUT, Speed::LS,  0, 0},
 
-        {Port::PORTA,  9, Mode::AF,     Speed::LS,  7, 0},   //SER_TX
-        {Port::PORTA, 10, Mode::AF,     Speed::LS,  7, 0},   //SER_RX
+        {Pin::SER_TX,   Port::PORTA,  9, Mode::AF,     Speed::LS,  7, 0},
+        {Pin::SER_RX,   Port::PORTA, 10, Mode::AF,     Speed::LS,  7, 0},
 
-        {Port::PORTA, 11, Mode::AF,     Speed::LS,  9, 0},   //CAN_RX
-        {Port::PORTA, 12, Mode::AF,     Speed::LS,  9, 0},   //CAN_TX
+        {Pin::CAN_RX,   Port::PORTA, 11, Mode::AF,     Speed::LS,  9, 0},
+        {Pin::CAN_TX,   Port::PORTA, 12, Mode::AF,     Speed::LS,  9, 0},
 
-        {Port::PORTA, 13, Mode::AF,     Speed::HS,  0, 0},   //SWDIO
-        {Port::PORTA, 14, Mode::AF,     Speed::HS,  0, 0},   //SWCLK
-        {Port::PORTB,  3, Mode::AF,     Speed::HS,  0, 0},   //SWO
+        {Pin::SWDIO,    Port::PORTA, 13, Mode::AF,     Speed::HS,  0, 0},
+        {Pin::SWCLK,    Port::PORTA, 14, Mode::AF,     Speed::HS,  0, 0},
+        {Pin::SWO,      Port::PORTB,  3, Mode::AF,     Speed::HS,  0, 0},
 
-        {Port::PORTH,  1, Mode::OUTPUT, Speed::LS,  0, 0},   //LED
+        {Pin::LED,      Port::PORTH,  1, Mode::OUTPUT, Speed::LS,  0, 0},
 
-        {Port::PORTA,  0, Mode::ANALOG, Speed::LS,  0, 0},   //IO_PA0
-        {Port::PORTA, 15, Mode::ANALOG, Speed::LS,  0, 0},   //IO_PA15
-        {Port::PORTB,  4, Mode::ANALOG, Speed::LS,  0, 0},   //IO_PB4
-        {Port::PORTB,  5, Mode::ANALOG, Speed::LS,  0, 0},   //IO_PB5
-        {Port::PORTB,  6, Mode::ANALOG, Speed::LS,  0, 0},   //IO_PB6
-        {Port::PORTB,  7, Mode::ANALOG, Speed::LS,  0, 0},   //IO_PB7
-        {Port::PORTB,  8, Mode::ANALOG, Speed::LS,  0, 0},   //IO_PB8
-        {Port::PORTC, 13, Mode::ANALOG, Speed::LS,  0, 0},   //IO_PC13
-        {Port::PORTC, 14, Mode::ANALOG, Speed::LS,  0, 0},   //IO_PC14
-        {Port::PORTC, 15, Mode::ANALOG, Speed::LS,  0, 0},   //IO_PC15
+        {Pin::IO_PA0,   Port::PORTA,  0, Mode::ANALOG, Speed::LS,  0, 0},
+        {Pin::IO_PA15,  Port::PORTA, 15, Mode::ANALOG, Speed::LS,  0, 0},
+        {Pin::IO_PB4,   Port::PORTB,  4, Mode::ANALOG, Speed::LS,  0, 0},
+        {Pin::IO_PB5,   Port::PORTB,  5, Mode::ANALOG, Speed::LS,  0, 0},
+        {Pin::IO_PB6,   Port::PORTB,  6, Mode::ANALOG, Speed::LS,  0, 0},
+        {Pin::IO_PB7,   Port::PORTB,  7, Mode::ANALOG, Speed::LS,  0, 0},
+        {Pin::IO_PB8,   Port::PORTB,  8, Mode::ANALOG, Speed::LS,  0, 0},
+        {Pin::IO_PC13,  Port::PORTC, 13, Mode::ANALOG, Speed::LS,  0, 0},
+        {Pin::IO_PC14,  Port::PORTC, 14, Mode::ANALOG, Speed::LS,  0, 0},
+        {Pin::IO_PC15,  Port::PORTC, 15, Mode::ANALOG, Speed::LS,  0, 0},
     };
 
-    constexpr static GPIO_TypeDef* ports[] =
+    //Base address per Port (index = Port)
+    constexpr static uintptr_t portBase[] =
     {
-        GPIOA,
-        GPIOB,
-        GPIOC,
-        GPIOH
+        GPIOA_BASE,
+        GPIOB_BASE,
+        GPIOC_BASE,
+        GPIOH_BASE
     };
 
-    enum class ConfField{
-        ModeReg,
-        SpeedReg,
-        AflReg,
-        AfhReg,
-        OdReg
-    };
+    //The HwReg enums are shared by all GPIO ports
+    using GpioMode  = hw::gpioa::MODER::MODE::E;
+    using GpioSpeed = hw::gpioa::OSPEEDR::OSPEED::E;
 
-    constexpr static uint32_t getReg(Port port, ConfField field)
+    static constexpr GpioMode toHw(Mode m)
     {
-        uint32_t reg = 0;
+        constexpr GpioMode map[] = { GpioMode::Input, GpioMode::Output, GpioMode::Alternate, GpioMode::Analog };
+        return map[static_cast<uint8_t>(m)];
+    }
 
-        for(PinCfg p : pinConf)
+    static constexpr GpioSpeed toHw(Speed s)
+    {
+        constexpr GpioSpeed map[] = { GpioSpeed::Low, GpioSpeed::Medium, GpioSpeed::High, GpioSpeed::VeryHigh };
+        return map[static_cast<uint8_t>(s)];
+    }
+
+    //Consistency checks of pinConf (used in initPort). Defined before their use:
+    //GCC compiles member function bodies in order of appearance.
+    static constexpr bool pinOrderMatchesEnum()
+    {
+        for (size_t i = 0; i < sizeof(pinConf) / sizeof(pinConf[0]); i++)
         {
-            if(p.port == port)
+            if (static_cast<size_t>(pinConf[i].pin) != i)
             {
-                switch(field)
-                {
-                    case ConfField::ModeReg:
-                        reg = BitsAndFields::writeBitField(reg, static_cast<uint8_t>(p.mode), 2, p.pinPos);
-                        break;
-
-                    case ConfField::SpeedReg:
-                        reg = BitsAndFields::writeBitField(reg, static_cast<uint8_t>(p.speed), 2, p.pinPos);
-                        break;
-
-                    case ConfField::AflReg:
-                    {
-                        if(p.pinPos < 8)
-                        {
-                            reg = BitsAndFields::writeBitField(reg, p.af, 4, p.pinPos);
-                        }
-                        break;
-                    }
-
-                    case ConfField::AfhReg:
-                    {
-                        if(p.pinPos >= 8)
-                        {
-                            reg = BitsAndFields::writeBitField(reg, p.af, 4, p.pinPos - 8);
-                        }
-                        break;
-                    }
-
-                    case ConfField::OdReg:
-                        reg = BitsAndFields::writeBitField(reg, p.oState, 1, p.pinPos);
-                        break;
-                }
+                return false;
             }
         }
+        return true;
+    }
 
-        return reg;
+    static constexpr bool pinsAreUnique()
+    {
+        for (const PinCfg & a : pinConf)
+        {
+            int count = 0;
+            for (const PinCfg & b : pinConf)
+            {
+                count += (a.port == b.port && a.pinPos == b.pinPos) ? 1 : 0;
+            }
+            if (count != 1)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static constexpr bool afOnlyInAfMode()
+    {
+        for (const PinCfg & p : pinConf)
+        {
+            if (p.mode != Mode::AF && p.af != 0)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Combines the register contributions of all pins of one port.
+     * element(p) returns the field value of pin p in register Reg.
+     */
+    template<typename Reg, typename F>
+    static constexpr hwreg::DynVal<Reg> collect(Port port, F element)
+    {
+        hwreg::DynVal<Reg> value;
+        for (const PinCfg & p : pinConf)
+        {
+            if (p.port == port)
+            {
+                value = value | element(p);
+            }
+        }
+        return value;
+    }
+
+    template<Port P, typename Gpio>
+    static void initPort()
+    {
+        static_assert(pinOrderMatchesEnum(), "pinConf: entry i must describe Pin i");
+        static_assert(pinsAreUnique(), "pinConf: the same port pin is configured twice");
+        static_assert(afOnlyInAfMode(), "pinConf: alternate function set for a pin that is not in AF mode");
+        static_assert(Gpio::MODER::address == portBase[static_cast<uint8_t>(P)], "Port and HwReg GPIO instance do not match");
+
+        using OSPEEDR = typename Gpio::OSPEEDR;
+        using AFRL = typename Gpio::AFRL;
+        using AFRH = typename Gpio::AFRH;
+        using ODR = typename Gpio::ODR;
+        using MODER = typename Gpio::MODER;
+
+        //static constexpr: computed at compile time, written with one store each
+        //(plain local constexpr objects are copied to the stack at -Og)
+        static constexpr auto ospeedr = collect<OSPEEDR>(P, [](const PinCfg & p)
+            { return OSPEEDR::OSPEED::val(p.pinPos, toHw(p.speed)); });
+        static constexpr auto afrl = collect<AFRL>(P, [](const PinCfg & p)
+            { return p.pinPos < 8 ? AFRL::AFSEL::val(p.pinPos, p.af) : hwreg::DynVal<AFRL>(); });
+        static constexpr auto afrh = collect<AFRH>(P, [](const PinCfg & p)
+            { return p.pinPos >= 8 ? AFRH::AFSEL::val(p.pinPos, p.af) : hwreg::DynVal<AFRH>(); });
+        static constexpr auto odr = collect<ODR>(P, [](const PinCfg & p)
+            { return ODR::OD::val(p.pinPos, p.oState != 0); });
+        static constexpr auto moder = collect<MODER>(P, [](const PinCfg & p)
+            { return MODER::MODE::val(p.pinPos, toHw(p.mode)); });
+
+        //To prevent glitches, MODER is written last.
+        hwreg::write(ospeedr);
+        hwreg::write(afrl);
+        hwreg::write(afrh);
+        hwreg::write(odr);
+        hwreg::write(moder);
     }
 };
 

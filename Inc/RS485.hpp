@@ -8,82 +8,114 @@
 #ifndef RS485_HPP_
 #define RS485_HPP_
 
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
-#include "stm32h5xx.h"
-#include "BitsAndFields.hpp"
+#include "stm32h5xx.h"   // ErrorStatus
+#include "HwReg/HwReg.hpp"
 
-template <size_t RX_BUF_SIZE>
+/// Line settings of an RS485 port (namespace scope, so configurations can name
+/// them without knowing the port type).
+namespace RS485Line
+{
+enum class Parity : uint8_t
+{
+    None,
+    Even,
+    Odd
+};
+
+enum class StopBits : uint8_t
+{
+    One,
+    Two
+};
+
+/// Bits on the line per transmitted byte (start + 8 data + parity + stop bits).
+constexpr uint32_t bitsPerByte(Parity p, StopBits s)
+{
+    return 1u + 8u + (p != Parity::None ? 1u : 0u) + (s == StopBits::Two ? 2u : 1u);
+}
+}
+
+/**
+ * Interrupt driven RS485 half-duplex port on a USART with hardware driver
+ * enable (DE).
+ *
+ * \tparam Usart        USART instance from HwReg/stm32h533/usart.hpp, e.g. hw::usart2
+ * \tparam RX_BUF_SIZE  receive buffer size in bytes
+ *
+ * The register addresses are part of the type: the object holds no pointer,
+ * its constructor is constexpr and it can be defined constinit (no start-up
+ * code, buffers in .bss).
+ */
+template <typename Usart, size_t RX_BUF_SIZE>
 class RS485
 {
 public:
+    using Parity = RS485Line::Parity;
+    using StopBits = RS485Line::StopBits;
 
-    enum Parity
-    {
-        N,
-        E,
-        O
-    };
-
-    enum StopBits
-    {
-        ONE,
-        TWO
-    };
-
-    explicit RS485(USART_TypeDef * const usart)
-    : usart(usart)
-    {}
+    constexpr RS485() = default;
 
     /**
-     * General configuration:
-     * Transmitter and receiver enabled
-     * Parity and stopbits set from parameters, bitwidth adjusted accordingly
-     * FIFOs enabled: TX threshold: empty; RX threshold: full
-     * DE: active high
+     * General configuration, everything computed and checked at compile time:
+     * - transmitter and receiver enabled, 8 data bits, parity and stop bits
+     *   from the parameters (the parity bit is the 9th bit)
+     * - FIFOs enabled: TX threshold: empty; RX threshold: 3/4 (6 of 8 bytes).
+     *   "Full" would leave only one character time for the interrupt before
+     *   an overrun (87 us at 115200 Bd); 3/4 leaves three. The rest of a frame
+     *   is collected by the IDLE interrupt.
+     * - DE active high, asserted/deasserted 1 sample time (1/16 bit) around a frame
+     * - interrupts: RX FIFO threshold, IDLE line; TX FIFO threshold by send()
+     *
+     * \tparam kernelFrequency  usart_ker_ck in Hz (RCC_CCIPRx.USARTxSEL)
+     * \tparam baudrate         baud rate in bit/s
      */
-    void init(uint32_t baudrate, Parity p = N, StopBits s = ONE)
+    template<uint32_t kernelFrequency, uint32_t baudrate, Parity parity = Parity::None, StopBits stopBits = StopBits::One>
+    void init(void)
     {
-        usart->CR1 &= ~USART_CR1_UE; //Disable USART - makes parameters configurable
+        using CR1 = typename Usart::CR1;
+        using CR2 = typename Usart::CR2;
+        using CR3 = typename Usart::CR3;
 
-        uint32_t tmpCr1 = 0;
-        uint32_t tmpCr2 = 0;
-        uint32_t tmpCr3 = 0;
+        // OVER8 = 0, PRESC = /1: baud rate = kernel clock / BRR (rounded)
+        static_assert(baudrate > 0, "RS485: baud rate must not be 0");
+        constexpr uint32_t brr = (kernelFrequency + baudrate / 2) / baudrate;
+        static_assert(brr >= 16 && brr <= 0xFFFF,
+                      "RS485: baud rate not reachable with this kernel clock (BRR must be 16..65535)");
+        // Real baud rate within 1 % of the requested one
+        constexpr uint64_t realTimesBrr = uint64_t(brr) * baudrate;
+        static_assert((realTimesBrr > kernelFrequency ? realTimesBrr - kernelFrequency : kernelFrequency - realTimesBrr) * 100u
+                      < realTimesBrr, "RS485: baud rate error >= 1 %");
 
-        usart->BRR = SystemCoreClock / baudrate;            //Set baudrate
+        static constexpr auto brrVal = Usart::BRR::VALUE::val(brr);
 
-        //Configure CR3: DE and FIFO thresholds
-        tmpCr3 = BitsAndFields::writeBits(tmpCr3, 5, 3, USART_CR3_TXFTCFG_Pos); //Tx FIFO threshold: FIFO empty
-        tmpCr3 = BitsAndFields::writeBits(tmpCr3, 5, 3, USART_CR3_RXFTCFG_Pos); //Rx FIFO threshold: FIFO full
-        tmpCr3 = BitsAndFields::setBit(tmpCr3, USART_CR3_DEM_Pos);              //Activate Driver Enable signal
-        tmpCr3 = BitsAndFields::setBit(tmpCr3, USART_CR3_RXFTIE_Pos);           //Enable Rx FIFO threshold interrupt
-        usart->CR3 = tmpCr3;
+        static constexpr auto cr3 = CR3::TXFTCFG::Empty   // TX FIFO threshold: FIFO empty
+                                  | CR3::RXFTCFG::ThreeQuarters  // RX FIFO threshold: 6 of 8 bytes
+                                  | CR3::DEM::Set         // driver enable signal on DE pin (DEP = 0: active high)
+                                  | CR3::RXFTIE::Set;     // RX FIFO threshold interrupt
 
-        //Configure CR2: Stopbits
-        if(s == TWO)
-        {
-            tmpCr2 |= USART_CR2_STOP_1;                      //Enable 2 stopbits, if selected
-        }
-        tmpCr2 |= USART_CR2_SWAP;
-        usart->CR2 = tmpCr2;
+        static constexpr auto cr2 = CR2::STOP::val(stopBits == StopBits::Two ? CR2::STOP::E::Two : CR2::STOP::E::One)
+                                  | CR2::SWAP::Set;       // TX/RX pins swapped (board wiring)
 
-        //Configure CR1: Enable RX, TX, FIFO mode, set data bit length and parity
-        tmpCr1 = BitsAndFields::setBit(tmpCr1, USART_CR1_FIFOEN_Pos);
+        static constexpr auto cr1 = CR1::FIFOEN::Set
+                                  | CR1::M0::val(parity != Parity::None)    // 8 data bits + parity = 9 bit word
+                                  | CR1::PCE::val(parity != Parity::None)
+                                  | CR1::PS::val(parity == Parity::Odd)
+                                  | CR1::DEAT::val(1)     // driver assertion time:   1 sample time
+                                  | CR1::DEDT::val(1)     // driver deassertion time: 1 sample time
+                                  | CR1::TE::Set
+                                  | CR1::RE::Set
+                                  | CR1::IDLEIE::Set;     // UE stays 0, set below
 
-        if(p != N)
-        {
-            tmpCr1 = BitsAndFields::setBit(tmpCr1, USART_CR1_M0_Pos);   //Add parity bit
-            tmpCr1 = BitsAndFields::setBit(tmpCr1, USART_CR1_PCE_Pos);  //Ennable parity controll
-
-            if(p == O)
-            {
-                tmpCr1 = BitsAndFields::setBit(tmpCr1, USART_CR1_PS_Pos); //Parity = Odd
-            }
-        }
-
-        tmpCr1 = BitsAndFields::writeBits(tmpCr1, 1, 5, USART_CR1_DEAT_Pos); //Driver assertion time = 1/16 bit time (1 sample time)
-        tmpCr1 = BitsAndFields::writeBits(tmpCr1, 1, 5, USART_CR1_DEDT_Pos); //Driver deassertion time = 1/16 bit time (1 sample time)
-        tmpCr1 |= USART_CR1_TE | USART_CR1_RE | USART_CR1_IDLEIE | USART_CR1_UE;  //Enable Tx, RX, IDLE interrupt and USART peripherial in general
-        usart->CR1 = tmpCr1;
+        // All fields written here may only be changed while UE = 0.
+        hwreg::modify(CR1::UE::Clr);
+        hwreg::write(brrVal);
+        hwreg::write(cr3);
+        hwreg::write(cr2);
+        hwreg::write(cr1);
+        hwreg::modify(CR1::UE::Set);
     }
 
     ErrorStatus send(uint8_t * data, size_t len)
@@ -97,7 +129,10 @@ public:
         txBufSize = len;
         txBufCnt = 0;
 
-        usart->CR3 |= USART_CR3_TXFTIE;
+        // The interrupt below reads txBuf/txBufSize: the compiler must not
+        // move these stores behind the register write.
+        std::atomic_signal_fence(std::memory_order_release);
+        hwreg::modify(Usart::CR3::TXFTIE::Set);
         return SUCCESS;
     }
 
@@ -134,65 +169,64 @@ public:
         return SUCCESS;
     }
 
+    /// Busy while a frame is received (BUSY) or the last frame is still being
+    /// sent (TC = 0). One read of ISR.
     bool isBusy() const
     {
-        uint32_t sr = usart->ISR;
-
-        if(sr & (USART_ISR_BUSY) || ((sr & USART_ISR_TC) == 0))
-        {
-            return true;
-        }
-        return false;
+        using ISR = typename Usart::ISR;
+        return !hwreg::test(ISR::BUSY::is(false) | ISR::TC::is(true));
     }
 
     void handler(void)
     {
+        using ISR = typename Usart::ISR;
+        using ICR = typename Usart::ICR;
+
         //Handle RX:
-        while(usart->ISR & USART_ISR_RXNE)
+        while(ISR::RXFNE::read())
         {
+            // In FIFO mode PE/FE/NE belong to the character at the top of the
+            // RX FIFO, so they are checked before it is read.
+            if(!hwreg::test(ISR::PE::is(false) | ISR::FE::is(false) | ISR::NE::is(false) | ISR::ORE::is(false)))
+            {
+                rxError = true;
+                hwreg::write(ICR::PECF::Set | ICR::FECF::Set | ICR::NECF::Set | ICR::ORECF::Set);
+            }
+
+            const uint8_t data = static_cast<uint8_t>(Usart::RDR::VALUE::read());
             if(rxBufCnt < RX_BUF_SIZE)
             {
-                rxBuf[rxBufCnt] = usart->RDR;
+                rxBuf[rxBufCnt] = data;
                 rxBufCnt = rxBufCnt + 1;
             }
             else
             {
-                (void)usart->RDR;
                 rxError = true;
-            }
-
-            if(usart->ISR & (USART_ISR_PE | USART_ISR_ORE))
-            {
-                rxError = true;
-                usart->ICR = (USART_ICR_PECF | USART_ICR_ORECF);
             }
         }
 
-        if(usart->ISR & USART_ISR_IDLE)
+        if(ISR::IDLE::read())
         {
             rxDone = true;
-            usart->ICR = USART_ICR_IDLECF;
+            hwreg::write(ICR::IDLECF::Set);
         }
 
         //Handle TX
-        while((txBufCnt < txBufSize) && (usart->ISR & USART_ISR_TXE_TXFNF))
+        while((txBufCnt < txBufSize) && ISR::TXFNF::read())
         {
-            usart->TDR = txBuf[txBufCnt];
+            // 8 data bits always fit into the 9 bit TDR field
+            hwreg::write(Usart::TDR::VALUE::valUnchecked(txBuf[txBufCnt]));
             txBufCnt = txBufCnt + 1;
             if(txBufCnt == txBufSize)
             {
-                usart->CR3 &= ~(USART_CR3_TXFTIE);
+                hwreg::modify(Usart::CR3::TXFTIE::Clr);
                 txBufSize = 0;
             }
         }
-
-
     }
+
 private:
-
-    USART_TypeDef * const usart;
-
-    uint8_t rxBuf[RX_BUF_SIZE];
+    uint8_t rxBuf[RX_BUF_SIZE] = {};
 
     volatile size_t rxBufCnt = 0;
     volatile bool rxError = false;

@@ -41,9 +41,9 @@ void Eeprom93LC86::init(void)
 
 void Eeprom93LC86::xfer(uint8_t * buf, size_t len)
 {
-    while (spi.begin() != SUCCESS);     // assert CS, enable SPI
-    while (spi.shift(buf, len) != SUCCESS); // full-duplex transfer (in place)
-    while (spi.end() != SUCCESS);       // wait for completion, deassert CS
+    spi.begin();            // configure the bus, assert CS
+    spi.exchange(buf, len); // full-duplex transfer (in place), returns when done
+    spi.end();              // deassert CS
 }
 
 uint8_t Eeprom93LC86::readByte(uint16_t addr)

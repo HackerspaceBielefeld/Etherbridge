@@ -8,22 +8,20 @@
 #ifndef INC_BOARD_HPP_
 #define INC_BOARD_HPP_
 
-#include "SPI_Master.h"
-#include "SPI_Channel.h"
+#include "Spi.hpp"
 #include "RS485.hpp"
 #include "Eeprom93LC86.hpp"
+#include "BoardConfig.hpp"
 
 extern uint32_t SYS_uid[3];
 
-extern SPI_Master wzSPI;
-extern SPI_Channel wzChannel;
-extern FastIo wzRstPin;
+extern Spi::Channel<WzIfConfig::bus> wzChannel;
+inline constexpr FastIo wzRstPin(BoardPins::Pin::W_RST_N);  // no storage, folded into each access
 
-extern SPI_Master eepSpi;
-extern SPI_Channel eepIf;
+extern Spi::Channel<EepIfConfig::bus> eepIf;
 extern Eeprom93LC86 eeprom;
 
-extern RS485<256> modbus;
+extern RS485<ModbusConfig::usart, ModbusConfig::rxBufferSize> modbus;
 
 void BRD_init(void);
 

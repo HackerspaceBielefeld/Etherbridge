@@ -73,10 +73,14 @@ inline constexpr bool secure = false;
 
 namespace detail
 {
-// Deliberately NOT constexpr and never defined: reaching one of these during
-// constant evaluation makes the build fail with an error naming the function.
-void error_value_out_of_range();
-void error_value_not_allowed();
+// Deliberately NOT constexpr: reaching one of these during constant evaluation
+// makes the build fail with an error naming the function. Only the constexpr
+// (not consteval) paths, e.g. IndexedField::val() with an index from a runtime
+// loop, can reach them at runtime; there a violation is a bug and traps.
+[[noreturn]] inline void error_value_out_of_range() { __builtin_trap(); }
+[[noreturn]] inline void error_value_not_allowed() { __builtin_trap(); }
+[[noreturn]] inline void error_index_out_of_range() { __builtin_trap(); }
+[[noreturn]] inline void error_field_overlap() { __builtin_trap(); }
 
 template<typename>
 inline constexpr bool alwaysFalse = false;
@@ -102,6 +106,23 @@ constexpr int64_t toLogical(T x)
     {
         return static_cast<int64_t>(x);
     }
+}
+
+/// Logical value -> raw field value, with range and value check.
+template<typename T, typename Check, int32_t Bias, uint32_t MaxRaw>
+constexpr uint32_t encode(T x)
+{
+    const int64_t logical = toLogical(x);
+    const int64_t raw = logical + Bias;
+    if (raw < 0 || raw > static_cast<int64_t>(MaxRaw))
+    {
+        error_value_out_of_range();
+    }
+    if (!Check::ok(logical))
+    {
+        error_value_not_allowed();
+    }
+    return static_cast<uint32_t>(raw);
 }
 } // namespace detail
 
@@ -154,6 +175,32 @@ struct Pattern
     constexpr Pattern(Val<R, M> val) : v(val.v) {}
 };
 
+/// Writable value of fields of register R whose mask is only known as a value,
+/// e.g. built in a loop over pins (IndexedField::val(i, x)). In a constexpr
+/// variable it still compiles to immediates; overlapping fields are a build
+/// error when evaluated at compile time and a trap at runtime.
+template<typename R>
+struct DynVal
+{
+    uint32_t m = 0;
+    uint32_t v = 0;
+
+    constexpr DynVal() = default;
+    constexpr DynVal(uint32_t mask, uint32_t value) : m(mask), v(value) {}
+    template<uint32_t M>
+    constexpr DynVal(Val<R, M> val) : m(M), v(val.v) {}
+};
+
+template<typename R>
+[[nodiscard]] constexpr DynVal<R> operator|(DynVal<R> a, DynVal<R> b)
+{
+    if (a.m & b.m)
+    {
+        detail::error_field_overlap();
+    }
+    return { a.m | b.m, a.v | b.v };
+}
+
 template<typename R, uint32_t M1, uint32_t M2>
 [[nodiscard]] constexpr Val<R, M1 | M2> operator|(Val<R, M1> a, Val<R, M2> b)
 {
@@ -204,19 +251,24 @@ void operator|(Pattern<R1, M1>, Pattern<R2, M2>)
  * Register at address Addr.
  *
  * \tparam Addr          absolute address
- * \tparam Reset         reset value (used by write() for unspecified fields)
+ * \tparam Reset         reset value
  * \tparam A             access rights
  * \tparam ClearOnWrite  register contains flags that are cleared by writing
  *                       (rc_w0 / rc_w1). modify() is forbidden on it, because a
  *                       read-modify-write can clear flags set in between.
+ * \tparam WriteDefault  value write() uses for fields that are not given.
+ *                       Normally the reset value. For rc_w0 flag registers the
+ *                       flag bits are 1 ("no effect"), so write(SR::UIF::Clr)
+ *                       clears UIF only and leaves all other flags untouched.
  */
-template<uintptr_t Addr, uint32_t Reset, Access A, bool ClearOnWrite = false>
+template<uintptr_t Addr, uint32_t Reset, Access A, bool ClearOnWrite = false, uint32_t WriteDefault = Reset>
 struct Reg
 {
     static constexpr uintptr_t address = Addr;
     static constexpr uint32_t resetValue = Reset;
     static constexpr Access access = A;
     static constexpr bool clearOnWrite = ClearOnWrite;
+    static constexpr uint32_t writeDefault = WriteDefault;
 
     [[gnu::always_inline]] static volatile uint32_t & ref()
     {
@@ -235,6 +287,16 @@ struct Reg
         requires (A != Access::ReadOnly)
     {
         ref() = value;
+    }
+
+    /// Escape hatch: access with a smaller width (little endian: lowest byte
+    /// at Addr). Needed where the access width has a meaning, e.g. SPI_TXDR/
+    /// SPI_RXDR, where a 32-bit access moves up to four 8-bit frames.
+    template<typename U>
+    [[gnu::always_inline]] static volatile U & refAs()
+    {
+        static_assert(std::is_unsigned_v<U> && sizeof(U) <= 4, "hwreg: refAs needs uint8_t, uint16_t or uint32_t");
+        return *reinterpret_cast<volatile U *>(Addr);
     }
 };
 
@@ -296,17 +358,66 @@ struct Field
 private:
     static HWREG_CONSTEVAL uint32_t encodeChecked(T x)
     {
-        const int64_t logical = detail::toLogical(x);
-        const int64_t raw = logical + Bias;
-        if (raw < 0 || raw > static_cast<int64_t>(maxRaw))
+        return detail::encode<T, Check, Bias, maxRaw>(x);
+    }
+};
+
+/**
+ * Group of equally built fields Name<First>..Name<First+Count-1> of register R,
+ * e.g. GPIOx_MODER.MODE0..15. Element i has mask Msk0 << ((i - First) * Stride).
+ *
+ * Two ways of access:
+ *   - compile-time index: Name::at<5>::val(...) / constants - a normal Field
+ *     (declared by the generated header in the derived struct)
+ *   - index from a loop or variable: Name::val(i, x) returns a DynVal. Index
+ *     and value are checked; evaluated at compile time (e.g. in a constexpr
+ *     variable) a violation is a build error, at runtime it traps.
+ */
+template<typename R, uint32_t Msk0, uint8_t Stride, uint8_t Count, uint8_t First, typename T, Access FA,
+         typename Check = AnyValue, int32_t Bias = 0>
+struct IndexedField
+{
+    static_assert(detail::isContiguous(Msk0), "hwreg: field mask must be non-zero and contiguous");
+
+    using reg = R;
+    using value_type = T;
+    static constexpr uint8_t first = First;
+    static constexpr uint8_t count = Count;
+    static constexpr uint8_t stride = Stride;
+    static constexpr uint8_t pos0 = static_cast<uint8_t>(std::countr_zero(Msk0));
+    static constexpr uint32_t maxRaw = Msk0 >> pos0;
+
+    /// Mask of element i.
+    [[nodiscard]] static constexpr uint32_t maskOf(uint8_t i)
+    {
+        return Msk0 << shiftOf(i);
+    }
+
+    /// Value of element i for write()/modify().
+    [[nodiscard]] static constexpr DynVal<R> val(uint8_t i, T x)
+        requires (FA != Access::ReadOnly)
+    {
+        const uint8_t shift = shiftOf(i);
+        return { Msk0 << shift, detail::encode<T, Check, Bias, maxRaw>(x) << (pos0 + shift) };
+    }
+
+    /// Reads element i and returns its logical value.
+    [[nodiscard, gnu::always_inline]] static T read(uint8_t i)
+        requires (FA != Access::WriteOnly)
+    {
+        static_assert(R::access != Access::WriteOnly, "hwreg: register is write-only");
+        const uint32_t raw = (R::ref() >> (pos0 + shiftOf(i))) & maxRaw;
+        return static_cast<T>(static_cast<int64_t>(raw) - Bias);
+    }
+
+private:
+    static constexpr uint8_t shiftOf(uint8_t i)
+    {
+        if (i < First || i >= First + Count)
         {
-            detail::error_value_out_of_range();
+            detail::error_index_out_of_range();
         }
-        if (!Check::ok(logical))
-        {
-            detail::error_value_not_allowed();
-        }
-        return static_cast<uint32_t>(raw);
+        return static_cast<uint8_t>((i - First) * Stride);
     }
 };
 
@@ -320,6 +431,8 @@ private:
 /**
  * Writes the register in one store. Fields that are not given get their reset
  * value, so reserved bits are kept at reset value as required by the RM.
+ * Exception: in registers with rc_w0 flags, flags that are not given are
+ * written as 1 (no effect), see Reg::writeDefault.
  */
 template<typename R, uint32_t M, typename... Rest>
 [[gnu::always_inline]] inline void write(Val<R, M> first, Rest... rest)
@@ -327,7 +440,7 @@ template<typename R, uint32_t M, typename... Rest>
     static_assert(R::access != Access::ReadOnly, "hwreg: register is read-only");
     const auto all = (first | ... | rest);
     constexpr uint32_t m = std::remove_cv_t<decltype(all)>::fieldMask;
-    R::ref() = (R::resetValue & ~m) | all.v;
+    R::ref() = (R::writeDefault & ~m) | all.v;
 }
 
 /**
@@ -349,6 +462,24 @@ template<typename R, uint32_t M, typename... Rest>
     {
         R::ref() = (R::ref() & ~m) | all.v;
     }
+}
+
+/// write() for a value with run-time mask (see DynVal). Taken by reference:
+/// passing the struct by value leaves a dead stack copy at -Og.
+template<typename R>
+[[gnu::always_inline]] inline void write(const DynVal<R> & d)
+{
+    static_assert(R::access != Access::ReadOnly, "hwreg: register is read-only");
+    R::ref() = (R::writeDefault & ~d.m) | d.v;
+}
+
+/// modify() for a value with run-time mask (see DynVal).
+template<typename R>
+[[gnu::always_inline]] inline void modify(const DynVal<R> & d)
+{
+    static_assert(R::access == Access::ReadWrite, "hwreg: modify() needs a read-write register");
+    static_assert(!R::clearOnWrite, "hwreg: register has flags cleared by writing, use write()");
+    R::ref() = (R::ref() & ~d.m) | d.v;
 }
 
 /// True if all given fields currently have the given values.
