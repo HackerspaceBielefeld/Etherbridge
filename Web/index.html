@@ -17,7 +17,7 @@ section { background:var(--card); border:1px solid var(--line); border-radius:8p
 h2 { margin:0 0 12px; font-size:16px; }
 .row { display:grid; grid-template-columns: 200px 1fr; gap:6px 12px; align-items:center; margin:8px 0; }
 .row label { color:var(--muted); }
-input[type=text], input[type=number] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:5px; font:inherit; }
+input[type=text], input[type=number], select { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:5px; font:inherit; }
 input.bad { border-color:var(--err); background:#fdecea; }
 .inline { display:flex; gap:8px; }
 .inline input { flex:1; }
@@ -71,6 +71,24 @@ button:disabled { opacity:.6; cursor:default; }
   <p class="hint">Connections idle for longer than this may be closed to make room for new clients.</p>
 </section>
 
+<section>
+  <h2>Modbus RTU (RS485)</h2>
+  <div class="row"><label for="baudrate">Baud rate</label><input type="number" id="baudrate" list="baudrates" min="1"></div>
+  <datalist id="baudrates">
+    <option value="1200"><option value="2400"><option value="4800"><option value="9600"><option value="19200">
+    <option value="38400"><option value="57600"><option value="115200"><option value="230400">
+  </datalist>
+  <div class="row"><label for="parity">Parity</label>
+    <select id="parity"><option value="0">None</option><option value="1">Even</option><option value="2">Odd</option></select></div>
+  <div class="row"><label for="stopBits">Stop bits</label>
+    <select id="stopBits"><option value="1">1</option><option value="2">2</option></select></div>
+  <p class="hint">8 data bits. The Modbus standard asks for even parity, or two stop bits without parity.</p>
+  <div class="row"><label for="responseTimeout">Response timeout (ms)</label><input type="number" id="responseTimeout" min="10" max="10000"></div>
+  <div class="row"><label for="attempts">Attempts</label><input type="number" id="attempts" min="1" max="10"></div>
+  <div class="row"><label for="frameDelay">Delay after a response (ms)</label><input type="number" id="frameDelay" min="0" max="255"></div>
+  <p class="hint">The response timeout starts when the request has been sent. The delay is the pause on the bus after each received frame before the next request.</p>
+</section>
+
 <button type="submit" class="primary" id="save" disabled>Save and restart</button>
 <p id="msg"></p>
 </form>
@@ -78,7 +96,8 @@ button:disabled { opacity:.6; cursor:default; }
 
 <script>
 const $ = id => document.getElementById(id);
-const fields = ["ip", "subnet", "gateway", "dns", "mac", "tcpPort", "udpPort", "tcpTimeout"];
+const fields = ["ip", "subnet", "gateway", "dns", "mac", "tcpPort", "udpPort", "tcpTimeout",
+                "baudrate", "parity", "stopBits", "responseTimeout", "attempts", "frameDelay"];
 let loaded = null;
 
 function message(text, cls) { const m = $("msg"); m.textContent = text; m.className = cls || ""; }
@@ -96,7 +115,7 @@ async function load() {
     loaded = c;
     $("dhcp").checked = c.dhcp;
     $("rtuOverTcp").checked = c.rtuOverTcp;
-    for (const f of fields) $(f).value = c[f];
+    for (const f of fields) $(f).value = String(c[f]);
     const cur = c.current;
     $("cur-link").textContent = cur.link ? "up" : "down";
     $("cur-source").textContent = { dhcp: "DHCP", static: "static configuration", none: "none yet" }[cur.source];

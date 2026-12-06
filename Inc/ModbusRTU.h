@@ -10,9 +10,12 @@
 
 #include <cstdint>
 
+/// Configures the RS485 port from data.config (baud rate, parity, stop bits).
+/// Invalid settings are replaced by the defaults. Call after the configuration
+/// has been loaded.
+void startSerial();
+
 void sendSerial();
 void recvSerial();
-
-uint32_t charTimeOut();
 
 #endif /* MODBUSRTU_H_ */

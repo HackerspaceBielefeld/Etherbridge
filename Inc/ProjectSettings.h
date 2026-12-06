@@ -9,6 +9,7 @@
 #define PROJECTSETTINGS_H_
 
 #include <cstdint>
+#include "RS485.hpp"   // RS485Line::Parity/StopBits
 
 #define ENABLE_DHCP
 
@@ -31,8 +32,12 @@ const bool DEFAULT_RTU_OVER_TCP = false;   // Default Modbus Mode (Modbus TCP or
 const uint16_t DEFAULT_TCP_TIMEOUT = 600;  // Default Modbus TCP Idle Timeout
 
 /****** RTU Settings ******/
-const uint8_t DEFAULT_FRAME_DELAY = 150;            // Default Inter-frame Delay
-const uint16_t DEFAULT_RESPONSE_TIMEPOUT = 500;  // Default Response Timeout
+const uint32_t DEFAULT_BAUDRATE = 115200;                         // Default RS485 baud rate (bit/s)
+const RS485Line::Parity DEFAULT_PARITY = RS485Line::Parity::None;  // Default parity
+const RS485Line::StopBits DEFAULT_STOP_BITS = RS485Line::StopBits::One;  // Default stop bits
+const uint8_t DEFAULT_FRAME_DELAY = 0;              // Default delay (ms) after a received frame before the next request
+                                                    // (the 3.5 character gap is already ensured by the end of frame detection)
+const uint16_t DEFAULT_RESPONSE_TIMEPOUT = 500;  // Default Response Timeout (ms, from the end of the request)
 const uint8_t DEFAULT_ATTEMPTS = 3;                 // Default Attempts
 const uint16_t SCAN_TIMEOUT = 200;       // Timeout (ms) for Modbus scan requests
 

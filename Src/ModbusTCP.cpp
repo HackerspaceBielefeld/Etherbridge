@@ -64,12 +64,8 @@ uint8_t buildException(const uint8_t inBuffer[], uint8_t errorCode, uint8_t out[
     out[i++] = inBuffer[addressPos + 1] + 0x80;     // function + 0x80
     out[i++] = errorCode;
     if (data.config.enableRtuOverTcp) {
-        crc = 0xFFFF;
-        calculateCRC(inBuffer[addressPos]);
-        calculateCRC(inBuffer[addressPos + 1] + 0x80);
-        calculateCRC(errorCode);
-        out[i++] = lowByte(crc);  // send CRC, low byte first
-        out[i++] = highByte(crc);
+        ModbusCrc::append(out, i);  // RTU frame starts at out[0], i == 3
+        i += 2;
     }
     return i;
 }
@@ -230,7 +226,7 @@ uint8_t checkRequest(uint8_t inBuffer[], uint16_t msgLength, const Net::Ip4 & re
                      uint8_t requestType, const Net::TcpServer::Connection & conn) {
   uint8_t addressPos = 6 * !data.config.enableRtuOverTcp;  // position of slave address in the incoming TCP/UDP message (0 for Modbus RTU over TCP/UDP and 6 for Modbus TCP/UDP)
   if (data.config.enableRtuOverTcp) {                   // check CRC for Modbus RTU over TCP/UDP
-    if (checkCRC(inBuffer, msgLength) == false) {
+    if (ModbusCrc::check(inBuffer, msgLength) == false) {
       data.errorCnt[ERROR_TCP]++;
       return 0;  // drop request and do not return any error code
     }
@@ -241,6 +237,12 @@ uint8_t checkRequest(uint8_t inBuffer[], uint16_t msgLength, const Net::Ip4 & re
     }
   }
   msgLength = msgLength - addressPos - (2 * data.config.enableRtuOverTcp);  // in Modbus RTU over TCP/UDP do not store CRC
+  // Unit ID + PDU must fit into one RTU frame: 2 (unit ID, function code) to 254 bytes
+  // (256 byte RTU frame minus CRC, Modbus over serial line 2.5.1.1).
+  if (msgLength < 2 || msgLength > MODBUS_SIZE - 2) {
+    data.errorCnt[ERROR_TCP]++;
+    return 0;  // drop request and do not return any error code
+  }
   // check if we have space in request queue
   if (queueHeaders.available() < 1 || queueData.available() < msgLength) {
     setSlaveStatus(inBuffer[addressPos], SLAVE_ERROR_0A, true, false);

@@ -13,6 +13,7 @@
 #include "MicroTimer.hpp"
 #include "Net/Address.hpp"
 #include "Net/TcpServer.hpp"
+#include "RS485.hpp"
 
 typedef struct {
 	uint8_t ip[4];
@@ -25,9 +26,12 @@ typedef struct {
 	uint16_t webPort;
 	bool enableRtuOverTcp;
 	uint16_t tcpTimeout;
-	uint8_t frameDelay;
-	uint16_t serialTimeout;
+	uint8_t frameDelay;       // ms after a received frame before the next request
+	uint16_t serialTimeout;   // response timeout (ms), from the end of the request
 	uint8_t serialAttempts;
+	uint32_t baudrate;        // RS485 line (layout version 2)
+	RS485Line::Parity parity;
+	RS485Line::StopBits stopBits;
 } config_t;
 
 enum status_t : uint8_t {
@@ -78,6 +82,9 @@ const config_t DEFAULT_CONFIG = {
 	DEFAULT_FRAME_DELAY,
 	DEFAULT_RESPONSE_TIMEPOUT,
 	DEFAULT_ATTEMPTS,
+	DEFAULT_BAUDRATE,
+	DEFAULT_PARITY,
+	DEFAULT_STOP_BITS,
 };
 
 enum state_t : uint8_t {
@@ -105,9 +112,6 @@ extern CircularBuffer<uint8_t, MAX_QUEUE_DATA> queueData;
 
 extern uint8_t responseLen;
 extern uint8_t response[MAX_RESPONSE_LEN];
-
-extern MicroTimer recvMicroTimer;
-extern MicroTimer sendMicroTimer;
 
 extern uint8_t serialState;
 

@@ -136,14 +136,14 @@ void BRD_init(void)
 
     SysTick_Init();
 
-    modbus.init<ModbusConfig::kernelFrequency, ModbusConfig::baudrate, ModbusConfig::parity, ModbusConfig::stopBits>();
-
     boardPins.init(); //Call after all other internal peripherials have been initialised.
 
     eeprom.init(); //After boardPins.init(): drives ORG/PE which are GPIO outputs.
 
     initMicroTimer<MicroTimerConfig::tim>();
 
+    // The USART itself is configured by startSerial() once the configuration
+    // is loaded; until then it has no interrupt enabled.
     NVIC_SetPriority(USART2_IRQn, 0);
     NVIC_EnableIRQ(USART2_IRQn);
 }
@@ -160,7 +160,7 @@ constinit Spi::Channel<EepIfConfig::bus> eepIf(EepIfConfig::csPin, Spi::CsPolari
 constinit Eeprom93LC86 eeprom(eepIf, BoardPins::Pin::EEP_ORG, BoardPins::Pin::EEP_PE);
 
 // constinit: the USART is part of the type, no start-up code.
-constinit RS485<ModbusConfig::usart, ModbusConfig::rxBufferSize> modbus;
+constinit ModbusConfig::port modbus;
 
 namespace
 {

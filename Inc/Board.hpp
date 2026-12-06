@@ -27,7 +27,7 @@ extern Net::Interface net;
 extern Spi::Channel<EepIfConfig::bus> eepIf;
 extern Eeprom93LC86 eeprom;
 
-extern RS485<ModbusConfig::usart, ModbusConfig::rxBufferSize> modbus;
+extern ModbusConfig::port modbus;
 
 void BRD_init(void);
 

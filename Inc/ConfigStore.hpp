@@ -7,8 +7,9 @@
 *           or CRC is ignored (load() returns false), the caller then uses
 *           the defaults. Saving writes only the bytes that changed.
 *
-*           Layout changes (e.g. RTU settings later) must increment
-*           layoutVersion; config_t is stored as it is in memory.
+*           Layout changes must increment layoutVersion; config_t is stored
+*           as it is in memory. A block of the previous layout is migrated
+*           by load() (version 1: without the RS485 line settings).
 *
 * @author   Fki
 * @date     06.12.2026
@@ -24,9 +25,10 @@
 namespace ConfigStore
 {
 
-constexpr uint16_t layoutVersion = 1;
+constexpr uint16_t layoutVersion = 2;
 
-/// Reads and checks the block. false if there is no valid block.
+/// Reads and checks the block. A valid block of layout version 1 is converted
+/// and written back once. false if there is no valid block.
 bool load(config_t & config, uint8_t mac[6]);
 
 /// Writes the block. BLOCKING: up to 5 ms per changed byte. false if the

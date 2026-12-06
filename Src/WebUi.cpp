@@ -12,6 +12,7 @@
 
 #include <cstring>
 #include "Board.hpp"
+#include "BoardConfig.hpp"
 #include "ConfigStore.hpp"
 #include "ModbusTCP.h"
 #include "WebPage.hpp"
@@ -232,6 +233,22 @@ const FormError * readForm(const char * body, uint16_t length, config_t & config
     if(!formValue(body, length, "tcpTimeout", v, sizeof(v)) || !parseUint(v, 3600, timeout) || timeout == 0)
         return fail("tcpTimeout", "Timeout 1 to 3600 s");
 
+    // Modbus RTU
+    uint32_t baudrate, parity, stopBits, responseTimeout, attempts, frameDelay;
+    if(!formValue(body, length, "baudrate", v, sizeof(v)) || !parseUint(v, 100'000'000, baudrate)
+       || !RS485Line::baudrateValid(ModbusConfig::kernelFrequency, baudrate))
+        return fail("baudrate", "Baud rate not supported");
+    if(!formValue(body, length, "parity", v, sizeof(v)) || !parseUint(v, 2, parity))
+        return fail("parity", "Parity: 0 (none), 1 (even) or 2 (odd) expected");
+    if(!formValue(body, length, "stopBits", v, sizeof(v)) || !parseUint(v, 2, stopBits) || stopBits == 0)
+        return fail("stopBits", "Stop bits: 1 or 2 expected");
+    if(!formValue(body, length, "responseTimeout", v, sizeof(v)) || !parseUint(v, 10000, responseTimeout) || responseTimeout < 10)
+        return fail("responseTimeout", "Response timeout 10 to 10000 ms");
+    if(!formValue(body, length, "attempts", v, sizeof(v)) || !parseUint(v, 10, attempts) || attempts == 0)
+        return fail("attempts", "Attempts 1 to 10");
+    if(!formValue(body, length, "frameDelay", v, sizeof(v)) || !parseUint(v, 255, frameDelay))
+        return fail("frameDelay", "Delay 0 to 255 ms");
+
     std::memcpy(config.ip, ip.octets.data(), 4);
     std::memcpy(config.subnet, subnet.octets.data(), 4);
     std::memcpy(config.gateway, gateway.octets.data(), 4);
@@ -239,6 +256,12 @@ const FormError * readForm(const char * body, uint16_t length, config_t & config
     config.tcpPort = static_cast<uint16_t>(tcpPort);
     config.udpPort = static_cast<uint16_t>(udpPort);
     config.tcpTimeout = static_cast<uint16_t>(timeout);
+    config.baudrate = baudrate;
+    config.parity = (parity == 1) ? RS485Line::Parity::Even : (parity == 2) ? RS485Line::Parity::Odd : RS485Line::Parity::None;
+    config.stopBits = (stopBits == 2) ? RS485Line::StopBits::Two : RS485Line::StopBits::One;
+    config.serialTimeout = static_cast<uint16_t>(responseTimeout);
+    config.serialAttempts = static_cast<uint8_t>(attempts);
+    config.frameDelay = static_cast<uint8_t>(frameDelay);
     return nullptr;
 }
 
@@ -303,6 +326,12 @@ void configJson(Net::HttpResponse & res)
     jsonBool(res, "rtuOverTcp", c.enableRtuOverTcp);
     jsonUint(res, "tcpTimeout", c.tcpTimeout);
     jsonUint(res, "webPort", c.webPort);
+    jsonUint(res, "baudrate", c.baudrate);
+    jsonUint(res, "parity", static_cast<uint32_t>(c.parity));       // 0 none, 1 even, 2 odd
+    jsonUint(res, "stopBits", c.stopBits == RS485Line::StopBits::Two ? 2 : 1);
+    jsonUint(res, "responseTimeout", c.serialTimeout);
+    jsonUint(res, "attempts", c.serialAttempts);
+    jsonUint(res, "frameDelay", c.frameDelay);
     jsonUint(res, "dhcpTimeout", DHCP_TIMEOUT / 1000);
     res.print("\"current\":{\"source\":\"");
     res.print(source);

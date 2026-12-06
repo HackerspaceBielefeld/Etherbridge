@@ -201,13 +201,15 @@ static_assert(Spi::sckFrequency(spiKernelFrequency, spiConfig.prescaler) <= 2'00
 namespace ModbusConfig
 {
 using usart = hw::usart2;
+using rxDma = hw::gpdma1::C2;   // C0/C1: SPI1 (W5500)
+using txDma = hw::gpdma1::C3;
 using rcc = hw::rcc;
 
-constexpr uint32_t baudrate = 115200;
-constexpr auto parity = RS485Line::Parity::None;
-constexpr auto stopBits = RS485Line::StopBits::One;
-constexpr uint8_t bitsPerByte = RS485Line::bitsPerByte(parity, stopBits);  // 8N1: 10
-constexpr size_t rxBufferSize = 256;
+// Baud rate, parity and stop bits come from the configuration (config_t),
+// see startSerial() in ModbusRTU.cpp.
+constexpr size_t rxBufferSize = 256;    // longest Modbus RTU frame
+
+using port = RS485<usart, rxDma, txDma, rxBufferSize>;
 
 // RM0481 RCC_CCIPR1.USART2SEL = 0 (reset value, never changed): the kernel
 // clock is rcc_pclk1 = HCLK / APB1 prescaler.

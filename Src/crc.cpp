@@ -3,33 +3,51 @@
  *
  *  Created on: Jun 6, 2025
  *      Author: Fki
+ *
+ *  Modbus RTU CRC-16 on the CRC calculation unit, see crc.hpp.
  */
 
 #include "crc.hpp"
 
-uint16_t crc;
+#include "HwReg/stm32h533/crc.hpp"
 
-bool checkCRC(uint8_t buf[], int16_t len) {
-  crc = 0xFFFF;
-  for (uint8_t i = 0; i < len - 2; i++) {
-    calculateCRC(buf[i]);
-  }
-  if (highByte(crc) == buf[len - 1] && lowByte(crc) == buf[len - 2]) {
-    return true;
-  } else {
-    return false;
-  }
+namespace ModbusCrc
+{
+
+void init()
+{
+    using crc = hw::crc;
+
+    // RM0481 19.4: 16 bit polynomial 0x8005, input reflected per byte, output
+    // reflected = the right-shifting Modbus algorithm with polynomial 0xA001.
+    hwreg::write(crc::POL::VALUE::val(0x8005));
+    hwreg::write(crc::INIT::CRC_INIT::val(0xFFFF));
+    hwreg::write(crc::CR::POLYSIZE::Bits16 | crc::CR::REV_IN::Byte | crc::CR::REV_OUT::Reversed);
 }
 
-void calculateCRC(uint8_t b) {
-  crc ^= (uint16_t)b;              // XOR byte into least sig. byte of crc
-  for (uint8_t i = 8; i != 0; i--) {  // Loop over each bit
-    if ((crc & 0x0001) != 0) {     // If the LSB is set
-      crc >>= 1;                   // Shift right and XOR 0xA001
-      crc ^= 0xA001;
-    } else        // Else LSB is not set
-      crc >>= 1;  // Just shift right
-  }
-  // Note, this number has low and high bytes swapped, so use it accordingly (or swap bytes)
+uint16_t compute(const uint8_t * data, size_t len)
+{
+    using crc = hw::crc;
+
+    hwreg::modify(crc::CR::RESET::Set);     // CRC_DR = CRC_INIT
+    // Byte writes: CRC_DR accepts right-aligned bytes (RM0481 19.4.1), one
+    // AHB cycle per byte.
+    volatile uint8_t * const dr8 = reinterpret_cast<volatile uint8_t *>(crc::DR::address);
+    for(size_t i = 0; i < len; i++)
+    {
+        *dr8 = data[i];
+    }
+    return static_cast<uint16_t>(crc::DR::VALUE::read());
 }
 
+bool check(const uint8_t * frame, size_t len)
+{
+    if(len < 4)     // address + function code + CRC
+    {
+        return false;
+    }
+    const uint16_t crc = compute(frame, len - 2);
+    return frame[len - 2] == lowByte(crc) && frame[len - 1] == highByte(crc);
+}
+
+} // namespace ModbusCrc

@@ -48,8 +48,6 @@ CircularBuffer<uint8_t, MAX_QUEUE_DATA> queueData;             // queue of PDU d
 
 /****** SERIAL ******/
 
-MicroTimer recvMicroTimer(microTim);
-MicroTimer sendMicroTimer(microTim);
 Timer eepromTimer;    // timer to delay writing statistics to EEPROM
 Timer checkEthTimer;  // timer to check SPI connection with ethernet shield
 
@@ -111,6 +109,7 @@ void setup(void)
     BRD_init();
 
     loadConfig();
+    startSerial();
 
     // Not blocking: DHCP runs in maintainEthernet(), the static IP is used
     // after DHCP_TIMEOUT without lease. Only a missing W5500 holds here.

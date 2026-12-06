@@ -249,3 +249,13 @@ types   = { Channel = [0, 5], Channel2D = [6, 7] }
 
 [RNG.registers]
 "SR" = { clear_on_write = "w0" }   # RM0481 32.7.2: SEIS, CEIS rc_w0
+
+# --------------------------------------------------------------------------- #
+[CRC]
+
+[CRC.fields]
+# CRC_CR (RM0481 19.4.3)
+"CR.POLYSIZE" = { enum = { Bits32 = 0, Bits16 = 1, Bits8 = 2, Bits7 = 3 } }
+"CR.REV_IN"   = { enum = { None = 0, Byte = 1, HalfWord = 2, Word = 3 } }
+"CR.REV_OUT"  = { enum = { Normal = 0, Reversed = 1 } }
+"CR.RESET"    = { doc = "Loads CRC_INIT into CRC_DR; set only, cleared by hardware" }
