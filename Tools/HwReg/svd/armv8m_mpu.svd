@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Hand-written description of the Armv8-M memory protection unit (MPU) as seen
+from the current security state (Cortex-M33). ST's device SVD does not cover the
+core peripherals. Source: Armv8-M Architecture Reference Manual (DDI0553),
+MPU register descriptions; PM0264 (STM32 Cortex-M33 programming manual), MPU.
+Number of regions: RM0481 Rev 2, 8 non-secure regions (MPU_TYPE reset value).
+
+Only the registers used by the firmware are listed (no RBAR_An/RLAR_An aliases).
+Fields that are UNKNOWN after reset are given as 0.
+-->
+<device schemaVersion="1.3" xmlns:xs="http://www.w3.org/2001/XMLSchema-instance">
+  <name>ARMv8M_MPU</name>
+  <version>1.0</version>
+  <description>Armv8-M core peripherals (MPU only)</description>
+  <width>32</width>
+  <size>32</size>
+  <access>read-write</access>
+  <resetValue>0x00000000</resetValue>
+  <peripherals>
+    <peripheral>
+      <name>MPU</name>
+      <description>Memory protection unit</description>
+      <baseAddress>0xE000ED90</baseAddress>
+      <registers>
+        <register>
+          <name>MPU_TYPE</name>
+          <description>MPU type register</description>
+          <addressOffset>0x00</addressOffset>
+          <access>read-only</access>
+          <resetValue>0x00000800</resetValue>
+          <fields>
+            <field><name>SEPARATE</name><description>Always 0: unified instruction and data regions</description><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>DREGION</name><description>Number of regions supported by the MPU</description><bitOffset>8</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>MPU_CTRL</name>
+          <description>MPU control register</description>
+          <addressOffset>0x04</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>ENABLE</name><description>Enable the MPU</description><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>HFNMIENA</name><description>Keep the MPU enabled in HardFault, NMI and FAULTMASK handlers</description><bitOffset>1</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>PRIVDEFENA</name><description>Default memory map as background region for privileged accesses</description><bitOffset>2</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>MPU_RNR</name>
+          <description>MPU region number register: selects the region for RBAR/RLAR</description>
+          <addressOffset>0x08</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>REGION</name><description>Region accessed by RBAR and RLAR</description><bitOffset>0</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>MPU_RBAR</name>
+          <description>MPU region base address register</description>
+          <addressOffset>0x0C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>XN</name><description>Execute never</description><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>AP</name><description>Access permissions</description><bitOffset>1</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>SH</name><description>Shareability</description><bitOffset>3</bitOffset><bitWidth>2</bitWidth></field>
+            <field><name>BASE</name><description>Region base address bits [31:5]</description><bitOffset>5</bitOffset><bitWidth>27</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>MPU_RLAR</name>
+          <description>MPU region limit address register</description>
+          <addressOffset>0x10</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>EN</name><description>Region enable</description><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>ATTRINDX</name><description>Attribute index into MAIR0/MAIR1</description><bitOffset>1</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>LIMIT</name><description>Region limit address bits [31:5], inclusive (the region ends at LIMIT:0x1F)</description><bitOffset>5</bitOffset><bitWidth>27</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>MPU_MAIR0</name>
+          <description>MPU memory attribute indirection register 0 (attributes 0..3)</description>
+          <addressOffset>0x30</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>ATTR0</name><description>Memory attribute 0</description><bitOffset>0</bitOffset><bitWidth>8</bitWidth></field>
+            <field><name>ATTR1</name><description>Memory attribute 1</description><bitOffset>8</bitOffset><bitWidth>8</bitWidth></field>
+            <field><name>ATTR2</name><description>Memory attribute 2</description><bitOffset>16</bitOffset><bitWidth>8</bitWidth></field>
+            <field><name>ATTR3</name><description>Memory attribute 3</description><bitOffset>24</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>MPU_MAIR1</name>
+          <description>MPU memory attribute indirection register 1 (attributes 4..7)</description>
+          <addressOffset>0x34</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>ATTR4</name><description>Memory attribute 4</description><bitOffset>0</bitOffset><bitWidth>8</bitWidth></field>
+            <field><name>ATTR5</name><description>Memory attribute 5</description><bitOffset>8</bitOffset><bitWidth>8</bitWidth></field>
+            <field><name>ATTR6</name><description>Memory attribute 6</description><bitOffset>16</bitOffset><bitWidth>8</bitWidth></field>
+            <field><name>ATTR7</name><description>Memory attribute 7</description><bitOffset>24</bitOffset><bitWidth>8</bitWidth></field>
+          </fields>
+        </register>
+      </registers>
+    </peripheral>
+  </peripherals>
+</device>

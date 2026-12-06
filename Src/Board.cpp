@@ -13,6 +13,7 @@
 #include "SysTick.h"
 #include "FastIo.hpp"
 #include "Eeprom93LC86.hpp"
+#include "Mpu.hpp"
 
 uint32_t SYS_uid[3];
 
@@ -127,8 +128,11 @@ void BRD_init(void)
     enableApb1Clocks();
     enableApb2Clocks();
 
-    updateUid();
+    // The MPU makes the system values non-cacheable, so the UID can be read
+    // with the ICACHE enabled.
+    Mpu::init();
     McuICacheEnable();
+    updateUid();
 
     SysTick_Init();
 

@@ -1,5 +1,5 @@
 /**
-* @file     MyH5_Pwr.cpp
+* @file     MyH5_Pwr.hpp
 * @brief    Driver for power control.
 *
 *           Currently supports adjusting the VOSx level settings. Needed for
@@ -9,6 +9,7 @@
 * @date     16.03.2025
 *
 * @version  1.0 - Initial version.
+* @version  1.1 - HwReg.
 */
 
 #ifndef MYH5_PWR_HPP
@@ -18,79 +19,69 @@
 *     INCLUDED FILES
 *******************************************************************************/
 
-#include "stm32h5xx.h"
+#include "HwReg/stm32h533/pwr.hpp"
 
 namespace MyH5::Pwr{
 
-enum class VoltageLevel
-{
-    VOS3 = 0,
-    VOS2 = 1,
-    VOS1 = 2,
-    VOS0 = 3
-};
+using pwr = hw::pwr;
+
+/// VOS3 (lowest power, reset value) .. VOS0 (highest frequency)
+using VoltageLevel = pwr::VOSCR::VOS::E;
 
 /**
  * Returns the voltage output scaling currently applied to VCore
  */
-inline VoltageLevel getCurrentVOS(void){
-    return static_cast<VoltageLevel>((PWR->VOSSR & PWR_VOSSR_ACTVOS_Msk) >> PWR_VOSSR_ACTVOS_Pos);
-}
-
-/**
- * Increases the VCore by one VOS level (level number goes down). If current VOS is the highest level,
- * no changes will be done.
- *
- * BLOCKING FUNCTION
- */
-static void incVoltage(void){
-    VoltageLevel cVoltLevel = getCurrentVOS();
-
-    if(cVoltLevel < VoltageLevel::VOS0){
-        PWR->VOSCR = (static_cast<uint32_t>(cVoltLevel) + 1) << PWR_VOSCR_VOS_Pos;
-
-        while((PWR->VOSSR & (PWR_VOSSR_VOSRDY | PWR_VOSSR_ACTVOSRDY)) != (PWR_VOSSR_VOSRDY | PWR_VOSSR_ACTVOSRDY));
-    }
-}
-
-/**
- * Decreases the VCore by one VOS level (level number goes up). If current VOS is the lowest level,
- * no changes will be done.
- *
- * BLOCKING FUNCTION
- */
-static void decVoltage(void)
+inline VoltageLevel getCurrentVOS(void)
 {
-    VoltageLevel cVoltLevel = getCurrentVOS();
+    return static_cast<VoltageLevel>(pwr::VOSSR::ACTVOS::read());
+}
 
-    if(cVoltLevel > VoltageLevel::VOS3)
+namespace detail
+{
+/// Selects one level and waits until VCore has settled there.
+template<VoltageLevel vl>
+void applyVOS(bool raise)
+{
+    static constexpr auto applied = pwr::VOSSR::ACTVOS::is(static_cast<pwr::VOSSR::ACTVOS::E>(vl))
+                                  | pwr::VOSSR::ACTVOSRDY::Set;
+    hwreg::write(pwr::VOSCR::VOS::val(vl));
+    if(raise)
     {
-        PWR->VOSCR = (static_cast<uint32_t>(cVoltLevel) - 1) << PWR_VOSCR_VOS_Pos;
-
-        while((PWR->VOSSR & PWR_VOSSR_ACTVOSRDY) != PWR_VOSSR_ACTVOSRDY);
+        // VOSRDY: VCore at or above the selected level (only valid when raising, RM0481 10.11.5)
+        hwreg::waitUntil(pwr::VOSSR::VOSRDY::Set);
     }
+    hwreg::waitUntil(applied);  // applied level is the selected one and VCore has settled
+}
+
+inline void stepTo(VoltageLevel vl, bool raise)
+{
+    switch(vl)
+    {
+        case VoltageLevel::VOS3: applyVOS<VoltageLevel::VOS3>(raise); break;
+        case VoltageLevel::VOS2: applyVOS<VoltageLevel::VOS2>(raise); break;
+        case VoltageLevel::VOS1: applyVOS<VoltageLevel::VOS1>(raise); break;
+        case VoltageLevel::VOS0: applyVOS<VoltageLevel::VOS0>(raise); break;
+    }
+}
 }
 
 /**
- * Adjusts the VCore to the selected VOS-Level.
+ * Adjusts VCore to the selected VOS level. RM0481 10.4.4: intermediate levels
+ * must be selected one after the other (e.g. VOS3 -> VOS2 -> VOS1 -> VOS0).
+ * The order towards the system clock is up to the caller: raise VOS before
+ * raising the clock, lower the clock before lowering VOS (RM0481 10.11.4).
  *
  * BLOCKING FUNCTION
  */
-static void setVOS(VoltageLevel vl)
+inline void setVOS(VoltageLevel vl)
 {
-    while(vl != getCurrentVOS())
+    for(VoltageLevel cur = getCurrentVOS(); cur != vl; cur = getCurrentVOS())
     {
-        if(vl > getCurrentVOS())
-        {
-            incVoltage();
-        }
-        else
-        {
-            decVoltage();
-        }
+        const bool raise = vl > cur;
+        const uint32_t c = static_cast<uint32_t>(cur);
+        detail::stepTo(static_cast<VoltageLevel>(raise ? c + 1 : c - 1), raise);
     }
 }
-
 }
 
 #endif //MYH5_PWR_HPP

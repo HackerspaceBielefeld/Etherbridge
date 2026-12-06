@@ -798,14 +798,24 @@ def main() -> None:
     out_dir = (here / dev["out_dir"]).resolve()
     ns = dev.get("namespace", "hw")
 
-    root, peripherals = load_svd(svd_path)
+    # The device SVD plus optional hand-written SVDs for parts it does not
+    # describe (e.g. core peripherals such as the MPU).
+    peripherals: dict[str, SvdPeripheral] = {}
+    sources: dict[str, str] = {}
+    for p in [dev["svd"]] + list(dev.get("extra_svds", [])):
+        path = (here / p).resolve()
+        root, found = load_svd(path)
+        for n, per in found.items():
+            if n in peripherals:
+                die(f"{path.name}: peripheral {n} is already defined in {sources[n]}")
+            peripherals[n] = per
+            sources[n] = f"{path.name} (SVD version {root.findtext('version')})"
     names = NameChecker(read_macros([(here / p).resolve() for p in dev.get("cmsis_headers", [])]))
-    header_info = (f"Source: {svd_path.name} (SVD version {root.findtext('version')}) + {ov_path.name}, "
-                   f"generator: {GENERATOR}")
 
     stale = []
     generated: set[Path] = set()
     for svd_name, cfg in overlay.items():
+        header_info = f"Source: {sources.get(svd_name, '?')} + {ov_path.name}, generator: {GENERATOR}"
         inst, text = generate_peripheral(svd_name, cfg, peripherals, names, ns, header_info)
         target = out_dir / f"{inst}.hpp"
         if target in generated:

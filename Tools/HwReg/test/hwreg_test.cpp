@@ -9,6 +9,10 @@
 #include "HwReg/stm32h533/usart.hpp"
 #include "HwReg/stm32h533/spi.hpp"
 #include "HwReg/stm32h533/gpdma.hpp"
+#include "HwReg/stm32h533/flash.hpp"
+#include "HwReg/stm32h533/pwr.hpp"
+#include "HwReg/stm32h533/icache.hpp"
+#include "HwReg/stm32h533/mpu.hpp"
 
 #include <type_traits>
 
@@ -125,6 +129,22 @@ static_assert((spi1::CFG1::DSIZE::val(8) | spi1::CFG1::FTHLV::val(1) | spi1::CFG
 // 8-bit access to the data register (the access width selects the number of frames)
 static_assert(std::is_same_v<decltype(spi1::TXDR::refAs<uint8_t>()), volatile uint8_t &>);
 
+// ---- FLASH ------------------------------------------------------------------
+static_assert(hw::flash::ACR::address == 0x40022000u && hw::flash::ACR::resetValue == 0x00000013u);
+static_assert((hw::flash::ACR::LATENCY::val(5) | hw::flash::ACR::WRHIGHFREQ::Ws4to5 | hw::flash::ACR::PRFTEN::Set).v == 0x125u);
+
+// ---- PWR, ICACHE ---------------------------------------------------------------
+static_assert(hw::pwr::VOSCR::address == 0x44020810u && hw::pwr::VOSCR::VOS::VOS0.v == 0x30u);
+static_assert(hw::pwr::VOSSR::ACTVOS::mask == 0xC000u);
+static_assert(hw::icache::CR::address == 0x40030400u && hw::icache::CR::resetValue == 0x4u);   // WAYSEL = 2-way
+
+// ---- MPU: core peripheral from the hand-written svd/armv8m_mpu.svd ----------------
+using mpu = hw::mpu;
+static_assert(mpu::CTRL::address == 0xE000ED94u && mpu::RBAR::address == 0xE000ED9Cu && mpu::MAIR0::address == 0xE000EDC0u);
+static_assert((mpu::RBAR::BASE::val(0x08FFF000u >> 5) | mpu::RBAR::AP::AnyRO | mpu::RBAR::XN::Set).v == 0x08FFF007u);
+static_assert((mpu::RLAR::LIMIT::val(0x08FFFFFFu >> 5) | mpu::RLAR::ATTRINDX::val(0) | mpu::RLAR::EN::Set).v == 0x08FFFFE1u);
+static_assert(mpu::MAIR0::ATTR::at<0>::NormalNonCacheable.v == 0x44u && mpu::MAIR1::ATTR::at<5>::NormalWriteBackRWA.v == 0xFF00u);
+
 // ---- misuse that must not compile -----------------------------------------
 #ifdef NEG_RANGE
 constexpr auto e = rcc::PLL1DIVR::PLL1N::val(3);            // N < 4
@@ -186,6 +206,15 @@ using e = gpdma1::ch<8>::CR;                                                    
 #endif
 #ifdef NEG_GPDMA_TR3_ON_C0
 constexpr auto e = gpdma1::C0::TR3::address;                                       // 2D register on a 1D channel
+#endif
+#ifdef NEG_FLASH_LATENCY
+constexpr auto e = hw::flash::ACR::LATENCY::val(16);                                // 4-bit field
+#endif
+#ifdef NEG_MPU_ATTRINDX
+constexpr auto e = mpu::RLAR::ATTRINDX::val(8);                                    // MAIR0/1 hold 8 attributes
+#endif
+#ifdef NEG_MPU_READ_ONLY
+void f() { hwreg::write(mpu::TYPE::DREGION::is(8)); }                              // TYPE is read-only
 #endif
 #ifdef NEG_SPI_DSIZE
 constexpr auto e = spi1::CFG1::DSIZE::val(3);                                      // frames are 4..32 bit

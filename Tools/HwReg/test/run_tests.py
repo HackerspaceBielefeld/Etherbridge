@@ -45,6 +45,9 @@ NEGATIVE = {
     "NEG_GPDMA_CHANNEL": "channel index out of range",
     "NEG_GPDMA_TR3_ON_C0": "TR3",
     "NEG_SPI_DSIZE": "error_value_not_allowed",
+    "NEG_FLASH_LATENCY": "error_value_out_of_range|error_value_not_allowed",
+    "NEG_MPU_ATTRINDX": "error_value_out_of_range",
+    "NEG_MPU_READ_ONLY": "no matching function",
 }
 
 FLAGS = [

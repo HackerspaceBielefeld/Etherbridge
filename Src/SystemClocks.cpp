@@ -23,26 +23,24 @@
 #include "stm32h5xx.h"
 
 /**
- * Enables the instruction cache and the hit and miss monitors
+ * Enables the instruction cache and the hit and miss monitors. Call after
+ * Mpu::init(), which makes the system values (UID, OTP) non-cacheable.
  */
 void McuICacheEnable(void)
 {
-    constexpr uint32_t tmpCr = ICacheConfig::mismon | ICacheConfig::hitmon | ICacheConfig::enable;
-    ICACHE->CR = tmpCr;
+    // RM0481 8.4.5: wait for the end of the invalidation started by the reset
+    hwreg::waitUntil(hw::icache::SR::BUSYF::Clr);
+    hwreg::write(ICacheConfig::cr);
 }
 
 /**
- * Configure flash latency, programming delay and prefetch. See RefMan, p.251
+ * Configure flash latency, programming delay and prefetch (values from FlashConfig).
+ * RM0481 7.3.4: write FLASH_ACR, then read it back until the new wait states apply.
  */
 static void setFlashConfig(void)
 {
-    constexpr uint32_t flashAcV = FlashConfig::flashLatency | FlashConfig::flashWrFreq | FlashConfig::flasPrefetch;
-    constexpr uint32_t flashAcM = FLASH_ACR_LATENCY | FLASH_ACR_WRHIGHFREQ | FLASH_ACR_PRFTEN;
-
-    while((FLASH->ACR & flashAcM) != flashAcV)
-    {
-        FLASH->ACR = flashAcV;
-    }
+    hwreg::write(FlashConfig::acr);
+    hwreg::waitUntil(FlashConfig::acr);
 }
 
 /**
@@ -61,7 +59,7 @@ static void setFlashConfig(void)
 void SysClk_setup250MHz(void)
 {
     //Set voltagelevel to VOS0
-    MyH5::Pwr::setVOS(MyH5::Pwr::VoltageLevel::VOS0);
+    MyH5::Pwr::setVOS(FlashConfig::voltageLevel);
 
     setFlashConfig();
 

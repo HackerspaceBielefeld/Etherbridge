@@ -13,28 +13,21 @@
 #include "HwReg/stm32h533/rcc.hpp"
 #include "HwReg/stm32h533/tim2_tim5.hpp"
 #include "HwReg/stm32h533/usart.hpp"
+#include "HwReg/stm32h533/flash.hpp"
+#include "HwReg/stm32h533/icache.hpp"
+#include "MyH5_Pwr.hpp"
 #include "stm32h5xx.h"
 #include "Spi.hpp"
 #include "RS485.hpp"
 #include "BoardPins.hpp"
 
-/*
- * Flash configuration parameters
- *
- * Depends on selected clock speed!
- */
-namespace FlashConfig
-{
-constexpr uint32_t flashLatency = FLASH_ACR_LATENCY_5WS;
-constexpr uint32_t flashWrFreq = FLASH_ACR_WRHIGHFREQ_1;
-constexpr uint32_t flasPrefetch = FLASH_ACR_PRFTEN;
-}
-
+// ICACHE with hit and miss monitors, WAYSEL stays at its reset value (2-way).
+// Requires Mpu::init() first (system values non-cacheable).
 namespace ICacheConfig
 {
-constexpr uint32_t mismon = ICACHE_CR_MISSMEN;
-constexpr uint32_t hitmon = ICACHE_CR_HITMEN;
-constexpr uint32_t enable = ICACHE_CR_EN;
+using icache = hw::icache;
+
+constexpr auto cr = icache::CR::EN::Set | icache::CR::HITMEN::Set | icache::CR::MISSMEN::Set;
 }
 
 /*
@@ -108,6 +101,46 @@ constexpr auto prescalers = rcc::CFGR2::HPRE::val(ahb)
                           | rcc::CFGR2::PPRE1::val(apb1)
                           | rcc::CFGR2::PPRE2::val(apb2)
                           | rcc::CFGR2::PPRE3::val(apb3);
+}
+
+// Core voltage range and flash read timing, derived from the AHB clock
+namespace FlashConfig
+{
+using flash = hw::flash;
+using VoltageLevel = MyH5::Pwr::VoltageLevel;
+
+// Set by SysClk_setup250MHz(). Above 200 MHz only VOS0 is possible (Table 44 below).
+constexpr VoltageLevel voltageLevel = VoltageLevel::VOS0;
+
+static_assert(BusConfig::ahb == hw::rcc::CFGR2::HPRE::E::Div1, "AHB clock below assumes AHB /1");
+constexpr uint32_t ahbFrequency = PllConfig::sysFrequency;
+
+// RM0481 Rev 2, Table 44: highest AHB clock per number of wait states (0..5),
+// one row per VoltageLevel value (VOS3, VOS2, VOS1, VOS0). 0 = not supported.
+HWREG_CONSTEVAL uint32_t waitStates(uint32_t hz, VoltageLevel vos)
+{
+    constexpr uint32_t maxMHz[4][6] = {
+        { 20, 40,  60,  80, 100,   0 },  // VOS3
+        { 30, 60,  90, 120, 150,   0 },  // VOS2
+        { 34, 68, 102, 136, 170, 200 },  // VOS1
+        { 42, 84, 126, 168, 210, 250 },  // VOS0
+    };
+    uint32_t ws = 0;
+    while (ws < 6 && hz > maxMHz[static_cast<uint32_t>(vos)][ws] * 1'000'000)
+    {
+        ++ws;
+    }
+    return ws;  // 6 = clock too high for this voltage range
+}
+
+constexpr uint32_t latency = waitStates(ahbFrequency, voltageLevel);
+static_assert(latency <= 5, "AHB clock too high for the selected voltage range (RM0481 Table 44)");
+
+// WRHIGHFREQ follows the wait state groups 0-1, 2-3, 4-5 (Table 44).
+// PRFTEN only with at least one wait state (RM0481 7.3.4).
+constexpr auto acr = flash::ACR::LATENCY::val(latency)
+                   | flash::ACR::WRHIGHFREQ::val(static_cast<flash::ACR::WRHIGHFREQ::E>(latency / 2))
+                   | flash::ACR::PRFTEN::val(latency > 0);
 }
 
 // Free-running 32-bit microsecond counter for MicroTimer (wraps after ~71.6 min)

@@ -4,7 +4,8 @@
 #     py Tools/HwReg/svd2hwreg.py Tools/HwReg/stm32h533.toml
 #
 # Every top-level table except [device] is an SVD peripheral that gets its own
-# header. Below it:
+# header. [device] extra_svds lists hand-written SVDs for peripherals the ST SVD
+# does not describe (core peripherals); their names must not collide. Below it:
 #   instances = [..]         SVD peripherals with the SAME register layout (checked by the
 #                            generator): one template, one alias per instance. Default: [itself]
 #   name / names = {SVD=..}  C++ alias of the instance(s) (default: lower-case SVD name)
@@ -33,6 +34,7 @@
 
 [device]
 svd       = "svd/STM32H533.svd"
+extra_svds = ["svd/armv8m_mpu.svd"]
 out_dir   = "../../Libs/HwReg/stm32h533"
 namespace = "hw"
 cmsis_headers = [
@@ -198,3 +200,45 @@ types   = { Channel = [0, 5], Channel2D = [6, 7] }
 "TR2.TRIGPOL"  = { enum = { None = 0, Rising = 1, Falling = 2 } }
 "TR2.TCEM"     = { enum = { Block = 0, Block2D = 1, LinkedListItem = 2, Channel = 3 } }
 "BR1.BNDT"     = { doc = "Block size in bytes (multiple of the source data width), counts down during the transfer" }
+
+# --------------------------------------------------------------------------- #
+# Non-secure alias (FLASH, 0x40022000); SEC_FLASH is derived from it.
+[FLASH]
+
+[FLASH.fields]
+# FLASH_ACR (RM0481 7.11.1), values per Table 44
+"ACR.LATENCY"    = { range = [0, 15], doc = "Read wait states (RM0481 Table 44: depends on AHB clock and VOS range)" }
+"ACR.WRHIGHFREQ" = { enum = { Ws0to1 = 0, Ws2to3 = 1, Ws4to5 = 2 }, doc = "Programming delay, matches the wait state group of RM0481 Table 44" }
+
+# --------------------------------------------------------------------------- #
+[PWR]
+
+[PWR.fields]
+# PWR_VOSCR / PWR_VOSSR (RM0481 10.11.4, 10.11.5)
+"VOSCR.VOS"    = { enum = { VOS3 = 0, VOS2 = 1, VOS1 = 2, VOS0 = 3 }, doc = "Voltage scaling (VOS3 = lowest power, VOS0 = highest frequency)" }
+"VOSSR.ACTVOS" = { enum = { VOS3 = 0, VOS2 = 1, VOS1 = 2, VOS0 = 3 }, doc = "Voltage scaling currently applied to VCORE" }
+
+# --------------------------------------------------------------------------- #
+[ICACHE]
+
+[ICACHE.fields]
+# ICACHE_CR (RM0481 8.7.1)
+"CR.WAYSEL" = { enum = { DirectMapped = 0, TwoWay = 1 }, doc = "Associativity, only writable with EN = 0 (reset: 2-way)" }
+
+# --------------------------------------------------------------------------- #
+# Core MPU (svd/armv8m_mpu.svd), Armv8-M ARM / PM0264
+[MPU]
+
+[MPU.registers]
+"MAIR0" = { index_fields = true }
+"MAIR1" = { index_fields = true }
+
+[MPU.fields]
+"RBAR.AP"        = { enum = { PrivRW = 0, AnyRW = 1, PrivRO = 2, AnyRO = 3 } }
+"RBAR.SH"        = { enum = { NonShareable = 0, OuterShareable = 2, InnerShareable = 3 } }
+"RBAR.BASE"      = { doc = "Region base address >> 5 (32-byte aligned)" }
+"RLAR.LIMIT"     = { doc = "Last address of the region >> 5 (inclusive, the region ends at LIMIT:0x1F)" }
+"RLAR.ATTRINDX"  = { doc = "Index of the memory attribute in MAIR0 (0..3) / MAIR1 (4..7)" }
+# Attribute encoding: Device = 0b0000'dd00, Normal = outer[7:4] / inner[3:0]
+# with 0b0100 = non-cacheable, 0b10RW = write-through, 0b11RW = write-back.
+"MAIR?.ATTR*"    = { enum = { DeviceNGnRnE = 0x00, DeviceNGnRE = 0x04, DeviceNGRE = 0x08, DeviceGRE = 0x0C, NormalNonCacheable = 0x44, NormalWriteThroughRA = 0xAA, NormalWriteBackRWA = 0xFF } }
