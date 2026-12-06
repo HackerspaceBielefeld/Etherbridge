@@ -164,6 +164,21 @@ static_assert(kernelFrequency % tickFrequency == 0, "Timer kernel clock must be 
 constexpr uint32_t prescaler = kernelFrequency / tickFrequency;  // 250 -> PSC register = 249
 }
 
+// 1 ms tick on the SysTick timer (MsTick.hpp), clocked by the processor clock
+namespace SysTickConfig
+{
+constexpr uint32_t tickFrequency = 1000;    // 1 tick = 1 ms
+constexpr uint8_t priority = 0;             // 0..15, 0 = highest (as before)
+
+// Processor clock = HCLK = system clock with AHB /1
+static_assert(BusConfig::ahb == hw::rcc::CFGR2::HPRE::E::Div1, "SysTick clock formula below assumes AHB /1");
+constexpr uint32_t clockFrequency = PllConfig::sysFrequency;
+
+static_assert(clockFrequency % tickFrequency == 0, "SysTick: clock must be a multiple of the tick frequency");
+constexpr uint32_t reload = clockFrequency / tickFrequency - 1;     // 249999 at 250 MHz
+static_assert(reload >= 1 && reload <= 0xFFFFFF, "SysTick: RELOAD is 24 bit (PM0264 4.4.2)");
+}
+
 // MCO1 outputs the HSE undivided (measurement point for the oscillator)
 namespace MCO1Config
 {

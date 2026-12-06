@@ -41,7 +41,7 @@ Die erzeugten Header werden eingecheckt, damit der CubeIDE-Build kein Python bra
 
 **Zugriffsbreite:** `write()`/`read()` greifen immer mit 32 Bit zu. Wo die Breite eine Bedeutung hat, z. B. bei `SPI_TXDR`/`SPI_RXDR` (ein 32-Bit-Zugriff schiebt bis zu vier 8-Bit-Frames), gibt es `Reg::refAs<uint8_t>()`.
 
-**Kern-Peripherien** wie die MPU stehen nicht in der SVD von ST. Sie werden in einer eigenen, von Hand geschriebenen SVD beschrieben (`svd/armv8m_mpu.svd`, Quelle: PM0264) und unter `[device] extra_svds` eingetragen. Danach funktionieren sie wie jede andere Peripherie (`[MPU]` im Overlay, `hw::mpu`). Namen dürfen nicht doppelt vorkommen. Werte, die nach dem Reset UNKNOWN sind, stehen dort als 0.
+**Kern-Peripherien** stehen nicht in der SVD von ST. Sie werden in eigenen, von Hand geschriebenen SVDs beschrieben (Quelle: PM0264) und unter `[device] extra_svds` eingetragen: `svd/armv8m_mpu.svd` (MPU) und `svd/armv8m_core.svd` (SysTick, NVIC, Teil des SCB: AIRCR, SHPR1–3). Danach funktionieren sie wie jede andere Peripherie (z. B. `[MPU]` im Overlay, `hw::mpu`). Der Generator kann keine Register-Arrays (`dim`); die NVIC-Register stehen deshalb einzeln in der SVD (ISER0–4 usw., IPR0–33 für die Interrupts 0–132 des STM32H533). Namen dürfen nicht doppelt vorkommen. Werte, die nach dem Reset UNKNOWN sind, stehen dort als 0.
 
 **Doppelte Registersichten** blendet `skip = true` im Register-Eintrag aus. Die ST-SVD beschreibt bei den USARTs CR1, CR3 und ISR zweimal: im FIFO-Modus (`RXFNE`, `TXFNF`, …) und als `*_ALTERNATE1` mit den Namen ohne FIFO (`RXNE`, `TXE`, …) für dieselben Bits. Erzeugt wird nur die FIFO-Sicht (`"*_ALTERNATE1" = { skip = true }`). Feld-Einträge, die nur übersprungene Register treffen, lehnt der Generator ab.
 

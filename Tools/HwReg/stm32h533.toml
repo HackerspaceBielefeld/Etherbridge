@@ -34,7 +34,7 @@
 
 [device]
 svd       = "svd/STM32H533.svd"
-extra_svds = ["svd/armv8m_mpu.svd"]
+extra_svds = ["svd/armv8m_mpu.svd", "svd/armv8m_core.svd"]
 out_dir   = "../../Libs/HwReg/stm32h533"
 namespace = "hw"
 cmsis_headers = [
@@ -259,3 +259,21 @@ types   = { Channel = [0, 5], Channel2D = [6, 7] }
 "CR.REV_IN"   = { enum = { None = 0, Byte = 1, HalfWord = 2, Word = 3 } }
 "CR.REV_OUT"  = { enum = { Normal = 0, Reversed = 1 } }
 "CR.RESET"    = { doc = "Loads CRC_INIT into CRC_DR; set only, cleared by hardware" }
+
+# --------------------------------------------------------------------------- #
+# Core peripherals (svd/armv8m_core.svd), PM0264 Rev 6 4.2 to 4.4
+[SYSTICK]
+
+[SYSTICK.fields]
+"CSR.CLKSOURCE" = { enum = { External = 0, Processor = 1 } }   # external: RCC_CCIPR4.SYSTICKSEL (RM0481 11.8.32)
+"RVR.RELOAD"    = { range = [1, 0xFFFFFF] }                     # 0 has no effect (PM0264 4.4.2.1)
+
+[NVIC]
+
+[NVIC.registers]
+"IPR*" = { index_fields = true }                                # PRI<irq>: IPRn::PRI::at<irq>
+
+[SCB]
+
+[SCB.fields]
+"AIRCR.VECTKEY"  = { enum = { Key = 0x05FA } }                  # any other value: write ignored (PM0264 4.3.7)

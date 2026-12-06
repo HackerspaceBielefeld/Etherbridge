@@ -11,18 +11,18 @@
 *     INCLUDED FILES
 *******************************************************************************/
 
-#include "SysTick.h"
+#include "MsTick.hpp"
 #include "Timer.h"
 
 bool Timer::isOver() {
-  if ((SysTick_GetMillis() - timestampLastHitMs) > sleepTimeMs) {
+  if ((MsTick::millis() - timestampLastHitMs) > sleepTimeMs) {
     return true;
   }
   return false;
 }
 void Timer::sleep(uint32_t sleepTimeMs) {
   this->sleepTimeMs = sleepTimeMs;
-  timestampLastHitMs = SysTick_GetMillis();
+  timestampLastHitMs = MsTick::millis();
 }
 
 void Timer::delay(uint32_t sleepTime)

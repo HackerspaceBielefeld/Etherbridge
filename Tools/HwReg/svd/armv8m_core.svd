@@ -1,0 +1,727 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Hand-written description of Armv8-M core peripherals (Cortex-M33): SysTick,
+NVIC and the part of the system control block the firmware uses. ST's device
+SVD does not cover the core peripherals. Source: PM0264 Rev 6 (STM32 Cortex-M33
+programming manual, Datasheets/cortexm33-programming-manual.pdf), 4.2 "Nested
+Vectored Interrupt Controller", 4.3.7 AIRCR, 4.3.10 SHPR1-SHPR3, 4.4 "System
+timer, SysTick".
+
+STM32H533 specifics: interrupts 0..132 (CMSIS stm32h533xx.h, IRQn_Type), so
+NVIC_ISER/ICER/ISPR/ICPR 0..4 and NVIC_IPR0..33 are listed (the bits beyond 132
+are RAZ/WI). 4 priority bits (__NVIC_PRIO_BITS): the priority fields are given
+as the implemented bits [7:4] of each byte, values 0..15. NVIC_IABR, NVIC_ITNS,
+STIR and the other SCB registers are not listed (not used).
+
+Fields that are UNKNOWN or implementation defined after reset are given as 0.
+Generated once by a script; edit by hand from now on.
+-->
+<device schemaVersion="1.3" xmlns:xs="http://www.w3.org/2001/XMLSchema-instance">
+  <name>ARMv8M_CORE</name>
+  <version>1.0</version>
+  <description>Armv8-M core peripherals (SysTick, NVIC, SCB subset)</description>
+  <width>32</width>
+  <size>32</size>
+  <access>read-write</access>
+  <resetValue>0x00000000</resetValue>
+  <peripherals>
+    <peripheral>
+      <name>SYSTICK</name>
+      <description>System timer (PM0264 4.4)</description>
+      <baseAddress>0xE000E010</baseAddress>
+      <registers>
+        <register>
+          <name>CSR</name>
+          <description>SysTick control and status register (SYST_CSR)</description>
+          <addressOffset>0x000</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>ENABLE</name><description>Counter enable</description><bitOffset>0</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>TICKINT</name><description>SysTick exception request when counting down to 0</description><bitOffset>1</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>CLKSOURCE</name><description>Clock source: 0 = external reference clock, 1 = processor clock</description><bitOffset>2</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>COUNTFLAG</name><description>1 if the timer counted to 0 since the last read of this register (cleared by the read)</description><bitOffset>16</bitOffset><bitWidth>1</bitWidth><access>read-only</access></field>
+          </fields>
+        </register>
+        <register>
+          <name>RVR</name>
+          <description>SysTick reload value register (SYST_RVR)</description>
+          <addressOffset>0x004</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>RELOAD</name><description>Value loaded into SYST_CVR when the counter is enabled and when it reaches 0</description><bitOffset>0</bitOffset><bitWidth>24</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>CVR</name>
+          <description>SysTick current value register (SYST_CVR)</description>
+          <addressOffset>0x008</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>CURRENT</name><description>Current counter value; a write of any value clears it and COUNTFLAG</description><bitOffset>0</bitOffset><bitWidth>24</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>CALIB</name>
+          <description>SysTick calibration value register (SYST_CALIB)</description>
+          <addressOffset>0x00C</addressOffset>
+          <access>read-only</access>
+          <resetValue>0xC0000000</resetValue>
+          <fields>
+            <field><name>TENMS</name><description>Reads as 0: calibration value not known</description><bitOffset>0</bitOffset><bitWidth>24</bitWidth></field>
+            <field><name>SKEW</name><description>Reads as 1: 10 ms calibration value inexact</description><bitOffset>30</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>NOREF</name><description>Reads as 1: no separate reference clock indicated</description><bitOffset>31</bitOffset><bitWidth>1</bitWidth></field>
+          </fields>
+        </register>
+      </registers>
+    </peripheral>
+    <peripheral>
+      <name>NVIC</name>
+      <description>Nested vectored interrupt controller (PM0264 4.2)</description>
+      <baseAddress>0xE000E100</baseAddress>
+      <registers>
+        <register>
+          <name>ISER0</name>
+          <description>NVIC_ISER0: interrupts 0..31</description>
+          <addressOffset>0x000</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>SETENA</name><description>Interrupt set-enable: write 1 enables, read 1 = enabled; bit m = interrupt 0 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ISER1</name>
+          <description>NVIC_ISER1: interrupts 32..63</description>
+          <addressOffset>0x004</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>SETENA</name><description>Interrupt set-enable: write 1 enables, read 1 = enabled; bit m = interrupt 32 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ISER2</name>
+          <description>NVIC_ISER2: interrupts 64..95</description>
+          <addressOffset>0x008</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>SETENA</name><description>Interrupt set-enable: write 1 enables, read 1 = enabled; bit m = interrupt 64 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ISER3</name>
+          <description>NVIC_ISER3: interrupts 96..127</description>
+          <addressOffset>0x00C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>SETENA</name><description>Interrupt set-enable: write 1 enables, read 1 = enabled; bit m = interrupt 96 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ISER4</name>
+          <description>NVIC_ISER4: interrupts 128..159</description>
+          <addressOffset>0x010</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>SETENA</name><description>Interrupt set-enable: write 1 enables, read 1 = enabled; bit m = interrupt 128 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ICER0</name>
+          <description>NVIC_ICER0: interrupts 0..31</description>
+          <addressOffset>0x080</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>CLRENA</name><description>Interrupt clear-enable: write 1 disables, read 1 = enabled; bit m = interrupt 0 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ICER1</name>
+          <description>NVIC_ICER1: interrupts 32..63</description>
+          <addressOffset>0x084</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>CLRENA</name><description>Interrupt clear-enable: write 1 disables, read 1 = enabled; bit m = interrupt 32 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ICER2</name>
+          <description>NVIC_ICER2: interrupts 64..95</description>
+          <addressOffset>0x088</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>CLRENA</name><description>Interrupt clear-enable: write 1 disables, read 1 = enabled; bit m = interrupt 64 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ICER3</name>
+          <description>NVIC_ICER3: interrupts 96..127</description>
+          <addressOffset>0x08C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>CLRENA</name><description>Interrupt clear-enable: write 1 disables, read 1 = enabled; bit m = interrupt 96 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ICER4</name>
+          <description>NVIC_ICER4: interrupts 128..159</description>
+          <addressOffset>0x090</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>CLRENA</name><description>Interrupt clear-enable: write 1 disables, read 1 = enabled; bit m = interrupt 128 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ISPR0</name>
+          <description>NVIC_ISPR0: interrupts 0..31</description>
+          <addressOffset>0x100</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>SETPEND</name><description>Interrupt set-pending: write 1 pends, read 1 = pending; bit m = interrupt 0 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ISPR1</name>
+          <description>NVIC_ISPR1: interrupts 32..63</description>
+          <addressOffset>0x104</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>SETPEND</name><description>Interrupt set-pending: write 1 pends, read 1 = pending; bit m = interrupt 32 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ISPR2</name>
+          <description>NVIC_ISPR2: interrupts 64..95</description>
+          <addressOffset>0x108</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>SETPEND</name><description>Interrupt set-pending: write 1 pends, read 1 = pending; bit m = interrupt 64 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ISPR3</name>
+          <description>NVIC_ISPR3: interrupts 96..127</description>
+          <addressOffset>0x10C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>SETPEND</name><description>Interrupt set-pending: write 1 pends, read 1 = pending; bit m = interrupt 96 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ISPR4</name>
+          <description>NVIC_ISPR4: interrupts 128..159</description>
+          <addressOffset>0x110</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>SETPEND</name><description>Interrupt set-pending: write 1 pends, read 1 = pending; bit m = interrupt 128 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ICPR0</name>
+          <description>NVIC_ICPR0: interrupts 0..31</description>
+          <addressOffset>0x180</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>CLRPEND</name><description>Interrupt clear-pending: write 1 clears, read 1 = pending; bit m = interrupt 0 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ICPR1</name>
+          <description>NVIC_ICPR1: interrupts 32..63</description>
+          <addressOffset>0x184</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>CLRPEND</name><description>Interrupt clear-pending: write 1 clears, read 1 = pending; bit m = interrupt 32 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ICPR2</name>
+          <description>NVIC_ICPR2: interrupts 64..95</description>
+          <addressOffset>0x188</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>CLRPEND</name><description>Interrupt clear-pending: write 1 clears, read 1 = pending; bit m = interrupt 64 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ICPR3</name>
+          <description>NVIC_ICPR3: interrupts 96..127</description>
+          <addressOffset>0x18C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>CLRPEND</name><description>Interrupt clear-pending: write 1 clears, read 1 = pending; bit m = interrupt 96 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>ICPR4</name>
+          <description>NVIC_ICPR4: interrupts 128..159</description>
+          <addressOffset>0x190</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>CLRPEND</name><description>Interrupt clear-pending: write 1 clears, read 1 = pending; bit m = interrupt 128 + m</description><bitOffset>0</bitOffset><bitWidth>32</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR0</name>
+          <description>NVIC_IPR0: priorities of interrupts 0..3</description>
+          <addressOffset>0x300</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI0</name><description>Priority of interrupt 0 (PRI_0[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI1</name><description>Priority of interrupt 1 (PRI_1[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI2</name><description>Priority of interrupt 2 (PRI_2[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI3</name><description>Priority of interrupt 3 (PRI_3[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR1</name>
+          <description>NVIC_IPR1: priorities of interrupts 4..7</description>
+          <addressOffset>0x304</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI4</name><description>Priority of interrupt 4 (PRI_4[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI5</name><description>Priority of interrupt 5 (PRI_5[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI6</name><description>Priority of interrupt 6 (PRI_6[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI7</name><description>Priority of interrupt 7 (PRI_7[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR2</name>
+          <description>NVIC_IPR2: priorities of interrupts 8..11</description>
+          <addressOffset>0x308</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI8</name><description>Priority of interrupt 8 (PRI_8[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI9</name><description>Priority of interrupt 9 (PRI_9[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI10</name><description>Priority of interrupt 10 (PRI_10[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI11</name><description>Priority of interrupt 11 (PRI_11[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR3</name>
+          <description>NVIC_IPR3: priorities of interrupts 12..15</description>
+          <addressOffset>0x30C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI12</name><description>Priority of interrupt 12 (PRI_12[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI13</name><description>Priority of interrupt 13 (PRI_13[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI14</name><description>Priority of interrupt 14 (PRI_14[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI15</name><description>Priority of interrupt 15 (PRI_15[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR4</name>
+          <description>NVIC_IPR4: priorities of interrupts 16..19</description>
+          <addressOffset>0x310</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI16</name><description>Priority of interrupt 16 (PRI_16[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI17</name><description>Priority of interrupt 17 (PRI_17[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI18</name><description>Priority of interrupt 18 (PRI_18[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI19</name><description>Priority of interrupt 19 (PRI_19[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR5</name>
+          <description>NVIC_IPR5: priorities of interrupts 20..23</description>
+          <addressOffset>0x314</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI20</name><description>Priority of interrupt 20 (PRI_20[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI21</name><description>Priority of interrupt 21 (PRI_21[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI22</name><description>Priority of interrupt 22 (PRI_22[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI23</name><description>Priority of interrupt 23 (PRI_23[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR6</name>
+          <description>NVIC_IPR6: priorities of interrupts 24..27</description>
+          <addressOffset>0x318</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI24</name><description>Priority of interrupt 24 (PRI_24[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI25</name><description>Priority of interrupt 25 (PRI_25[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI26</name><description>Priority of interrupt 26 (PRI_26[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI27</name><description>Priority of interrupt 27 (PRI_27[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR7</name>
+          <description>NVIC_IPR7: priorities of interrupts 28..31</description>
+          <addressOffset>0x31C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI28</name><description>Priority of interrupt 28 (PRI_28[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI29</name><description>Priority of interrupt 29 (PRI_29[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI30</name><description>Priority of interrupt 30 (PRI_30[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI31</name><description>Priority of interrupt 31 (PRI_31[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR8</name>
+          <description>NVIC_IPR8: priorities of interrupts 32..35</description>
+          <addressOffset>0x320</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI32</name><description>Priority of interrupt 32 (PRI_32[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI33</name><description>Priority of interrupt 33 (PRI_33[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI34</name><description>Priority of interrupt 34 (PRI_34[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI35</name><description>Priority of interrupt 35 (PRI_35[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR9</name>
+          <description>NVIC_IPR9: priorities of interrupts 36..39</description>
+          <addressOffset>0x324</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI36</name><description>Priority of interrupt 36 (PRI_36[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI37</name><description>Priority of interrupt 37 (PRI_37[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI38</name><description>Priority of interrupt 38 (PRI_38[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI39</name><description>Priority of interrupt 39 (PRI_39[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR10</name>
+          <description>NVIC_IPR10: priorities of interrupts 40..43</description>
+          <addressOffset>0x328</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI40</name><description>Priority of interrupt 40 (PRI_40[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI41</name><description>Priority of interrupt 41 (PRI_41[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI42</name><description>Priority of interrupt 42 (PRI_42[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI43</name><description>Priority of interrupt 43 (PRI_43[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR11</name>
+          <description>NVIC_IPR11: priorities of interrupts 44..47</description>
+          <addressOffset>0x32C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI44</name><description>Priority of interrupt 44 (PRI_44[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI45</name><description>Priority of interrupt 45 (PRI_45[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI46</name><description>Priority of interrupt 46 (PRI_46[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI47</name><description>Priority of interrupt 47 (PRI_47[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR12</name>
+          <description>NVIC_IPR12: priorities of interrupts 48..51</description>
+          <addressOffset>0x330</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI48</name><description>Priority of interrupt 48 (PRI_48[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI49</name><description>Priority of interrupt 49 (PRI_49[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI50</name><description>Priority of interrupt 50 (PRI_50[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI51</name><description>Priority of interrupt 51 (PRI_51[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR13</name>
+          <description>NVIC_IPR13: priorities of interrupts 52..55</description>
+          <addressOffset>0x334</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI52</name><description>Priority of interrupt 52 (PRI_52[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI53</name><description>Priority of interrupt 53 (PRI_53[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI54</name><description>Priority of interrupt 54 (PRI_54[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI55</name><description>Priority of interrupt 55 (PRI_55[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR14</name>
+          <description>NVIC_IPR14: priorities of interrupts 56..59</description>
+          <addressOffset>0x338</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI56</name><description>Priority of interrupt 56 (PRI_56[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI57</name><description>Priority of interrupt 57 (PRI_57[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI58</name><description>Priority of interrupt 58 (PRI_58[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI59</name><description>Priority of interrupt 59 (PRI_59[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR15</name>
+          <description>NVIC_IPR15: priorities of interrupts 60..63</description>
+          <addressOffset>0x33C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI60</name><description>Priority of interrupt 60 (PRI_60[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI61</name><description>Priority of interrupt 61 (PRI_61[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI62</name><description>Priority of interrupt 62 (PRI_62[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI63</name><description>Priority of interrupt 63 (PRI_63[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR16</name>
+          <description>NVIC_IPR16: priorities of interrupts 64..67</description>
+          <addressOffset>0x340</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI64</name><description>Priority of interrupt 64 (PRI_64[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI65</name><description>Priority of interrupt 65 (PRI_65[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI66</name><description>Priority of interrupt 66 (PRI_66[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI67</name><description>Priority of interrupt 67 (PRI_67[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR17</name>
+          <description>NVIC_IPR17: priorities of interrupts 68..71</description>
+          <addressOffset>0x344</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI68</name><description>Priority of interrupt 68 (PRI_68[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI69</name><description>Priority of interrupt 69 (PRI_69[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI70</name><description>Priority of interrupt 70 (PRI_70[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI71</name><description>Priority of interrupt 71 (PRI_71[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR18</name>
+          <description>NVIC_IPR18: priorities of interrupts 72..75</description>
+          <addressOffset>0x348</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI72</name><description>Priority of interrupt 72 (PRI_72[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI73</name><description>Priority of interrupt 73 (PRI_73[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI74</name><description>Priority of interrupt 74 (PRI_74[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI75</name><description>Priority of interrupt 75 (PRI_75[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR19</name>
+          <description>NVIC_IPR19: priorities of interrupts 76..79</description>
+          <addressOffset>0x34C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI76</name><description>Priority of interrupt 76 (PRI_76[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI77</name><description>Priority of interrupt 77 (PRI_77[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI78</name><description>Priority of interrupt 78 (PRI_78[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI79</name><description>Priority of interrupt 79 (PRI_79[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR20</name>
+          <description>NVIC_IPR20: priorities of interrupts 80..83</description>
+          <addressOffset>0x350</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI80</name><description>Priority of interrupt 80 (PRI_80[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI81</name><description>Priority of interrupt 81 (PRI_81[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI82</name><description>Priority of interrupt 82 (PRI_82[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI83</name><description>Priority of interrupt 83 (PRI_83[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR21</name>
+          <description>NVIC_IPR21: priorities of interrupts 84..87</description>
+          <addressOffset>0x354</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI84</name><description>Priority of interrupt 84 (PRI_84[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI85</name><description>Priority of interrupt 85 (PRI_85[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI86</name><description>Priority of interrupt 86 (PRI_86[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI87</name><description>Priority of interrupt 87 (PRI_87[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR22</name>
+          <description>NVIC_IPR22: priorities of interrupts 88..91</description>
+          <addressOffset>0x358</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI88</name><description>Priority of interrupt 88 (PRI_88[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI89</name><description>Priority of interrupt 89 (PRI_89[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI90</name><description>Priority of interrupt 90 (PRI_90[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI91</name><description>Priority of interrupt 91 (PRI_91[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR23</name>
+          <description>NVIC_IPR23: priorities of interrupts 92..95</description>
+          <addressOffset>0x35C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI92</name><description>Priority of interrupt 92 (PRI_92[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI93</name><description>Priority of interrupt 93 (PRI_93[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI94</name><description>Priority of interrupt 94 (PRI_94[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI95</name><description>Priority of interrupt 95 (PRI_95[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR24</name>
+          <description>NVIC_IPR24: priorities of interrupts 96..99</description>
+          <addressOffset>0x360</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI96</name><description>Priority of interrupt 96 (PRI_96[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI97</name><description>Priority of interrupt 97 (PRI_97[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI98</name><description>Priority of interrupt 98 (PRI_98[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI99</name><description>Priority of interrupt 99 (PRI_99[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR25</name>
+          <description>NVIC_IPR25: priorities of interrupts 100..103</description>
+          <addressOffset>0x364</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI100</name><description>Priority of interrupt 100 (PRI_100[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI101</name><description>Priority of interrupt 101 (PRI_101[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI102</name><description>Priority of interrupt 102 (PRI_102[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI103</name><description>Priority of interrupt 103 (PRI_103[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR26</name>
+          <description>NVIC_IPR26: priorities of interrupts 104..107</description>
+          <addressOffset>0x368</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI104</name><description>Priority of interrupt 104 (PRI_104[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI105</name><description>Priority of interrupt 105 (PRI_105[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI106</name><description>Priority of interrupt 106 (PRI_106[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI107</name><description>Priority of interrupt 107 (PRI_107[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR27</name>
+          <description>NVIC_IPR27: priorities of interrupts 108..111</description>
+          <addressOffset>0x36C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI108</name><description>Priority of interrupt 108 (PRI_108[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI109</name><description>Priority of interrupt 109 (PRI_109[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI110</name><description>Priority of interrupt 110 (PRI_110[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI111</name><description>Priority of interrupt 111 (PRI_111[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR28</name>
+          <description>NVIC_IPR28: priorities of interrupts 112..115</description>
+          <addressOffset>0x370</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI112</name><description>Priority of interrupt 112 (PRI_112[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI113</name><description>Priority of interrupt 113 (PRI_113[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI114</name><description>Priority of interrupt 114 (PRI_114[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI115</name><description>Priority of interrupt 115 (PRI_115[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR29</name>
+          <description>NVIC_IPR29: priorities of interrupts 116..119</description>
+          <addressOffset>0x374</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI116</name><description>Priority of interrupt 116 (PRI_116[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI117</name><description>Priority of interrupt 117 (PRI_117[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI118</name><description>Priority of interrupt 118 (PRI_118[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI119</name><description>Priority of interrupt 119 (PRI_119[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR30</name>
+          <description>NVIC_IPR30: priorities of interrupts 120..123</description>
+          <addressOffset>0x378</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI120</name><description>Priority of interrupt 120 (PRI_120[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI121</name><description>Priority of interrupt 121 (PRI_121[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI122</name><description>Priority of interrupt 122 (PRI_122[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI123</name><description>Priority of interrupt 123 (PRI_123[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR31</name>
+          <description>NVIC_IPR31: priorities of interrupts 124..127</description>
+          <addressOffset>0x37C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI124</name><description>Priority of interrupt 124 (PRI_124[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI125</name><description>Priority of interrupt 125 (PRI_125[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI126</name><description>Priority of interrupt 126 (PRI_126[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI127</name><description>Priority of interrupt 127 (PRI_127[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR32</name>
+          <description>NVIC_IPR32: priorities of interrupts 128..131</description>
+          <addressOffset>0x380</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI128</name><description>Priority of interrupt 128 (PRI_128[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI129</name><description>Priority of interrupt 129 (PRI_129[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI130</name><description>Priority of interrupt 130 (PRI_130[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI131</name><description>Priority of interrupt 131 (PRI_131[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>IPR33</name>
+          <description>NVIC_IPR33: priorities of interrupts 132..135</description>
+          <addressOffset>0x384</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI132</name><description>Priority of interrupt 132 (PRI_132[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI133</name><description>Priority of interrupt 133 (PRI_133[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI134</name><description>Priority of interrupt 134 (PRI_134[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI135</name><description>Priority of interrupt 135 (PRI_135[7:4], bits [3:0] not implemented), 0 = highest</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+      </registers>
+    </peripheral>
+    <peripheral>
+      <name>SCB</name>
+      <description>System control block (PM0264 4.3), only AIRCR and SHPR1..3</description>
+      <baseAddress>0xE000ED00</baseAddress>
+      <registers>
+        <register>
+          <name>AIRCR</name>
+          <description>Application interrupt and reset control register</description>
+          <addressOffset>0x00C</addressOffset>
+          <resetValue>0xFA050000</resetValue>
+          <fields>
+            <field><name>VECTCLRACTIVE</name><description>Reserved for debug use, write 0</description><bitOffset>1</bitOffset><bitWidth>1</bitWidth><access>write-only</access></field>
+            <field><name>SYSRESETREQ</name><description>System reset request</description><bitOffset>2</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>SYSRESETREQS</name><description>SYSRESETREQ only from the secure state</description><bitOffset>3</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>PRIGROUP</name><description>Priority grouping: split of group priority and subpriority</description><bitOffset>8</bitOffset><bitWidth>3</bitWidth></field>
+            <field><name>BFHFNMINS</name><description>BusFault, HardFault and NMI target the non-secure state</description><bitOffset>13</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>PRIS</name><description>Prioritize secure exceptions</description><bitOffset>14</bitOffset><bitWidth>1</bitWidth></field>
+            <field><name>ENDIANNESS</name><description>Data endianness, 0 = little endian</description><bitOffset>15</bitOffset><bitWidth>1</bitWidth><access>read-only</access></field>
+            <field><name>VECTKEY</name><description>Register key: write 0x05FA, otherwise the write is ignored; reads 0xFA05</description><bitOffset>16</bitOffset><bitWidth>16</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>SHPR1</name>
+          <description>System handler priority register 1</description>
+          <addressOffset>0x018</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI_4</name><description>MemManage priority (bits [7:4])</description><bitOffset>4</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI_5</name><description>BusFault priority (bits [15:12])</description><bitOffset>12</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI_6</name><description>UsageFault priority (bits [23:20])</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI_7</name><description>SecureFault priority (bits [31:28])</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>SHPR2</name>
+          <description>System handler priority register 2</description>
+          <addressOffset>0x01C</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI_11</name><description>SVCall priority (bits [31:28])</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+        <register>
+          <name>SHPR3</name>
+          <description>System handler priority register 3</description>
+          <addressOffset>0x020</addressOffset>
+          <resetValue>0x00000000</resetValue>
+          <fields>
+            <field><name>PRI_14</name><description>PendSV priority (bits [23:20])</description><bitOffset>20</bitOffset><bitWidth>4</bitWidth></field>
+            <field><name>PRI_15</name><description>SysTick priority (bits [31:28])</description><bitOffset>28</bitOffset><bitWidth>4</bitWidth></field>
+          </fields>
+        </register>
+      </registers>
+    </peripheral>
+  </peripherals>
+</device>

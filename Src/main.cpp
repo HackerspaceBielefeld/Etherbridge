@@ -18,7 +18,7 @@
 
 #include "Board.hpp"
 #include "BoardConfig.hpp"
-#include "SysTick.h"
+#include "MsTick.hpp"
 #include "FastIo.hpp"
 
 #include "ProjectSettings.h"
@@ -108,7 +108,7 @@ static void loadConfig(void)
 void setup(void)
 {
     BRD_init();
-    statusLed.poll(false, SysTick_GetMillis());     // on until an IP address is assigned
+    statusLed.poll(false, MsTick::millis());     // on until an IP address is assigned
 
     loadConfig();
     startSerial();
@@ -135,7 +135,7 @@ int main(void)
 	    recvUdp();
 	    recvSerial();
 
-	    statusLed.poll(!net.ipConfig().ip.isZero(), SysTick_GetMillis());
+	    statusLed.poll(!net.ipConfig().ip.isZero(), MsTick::millis());
 	}
 }
 

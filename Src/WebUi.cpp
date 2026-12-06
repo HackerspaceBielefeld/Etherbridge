@@ -18,7 +18,7 @@
 #include "WebPage.hpp"
 #include "main.h"
 #include "Net/HttpServer.hpp"
-#include "stm32h5xx.h"      // NVIC_SystemReset()
+#include "Nvic.hpp"         // Nvic::systemReset()
 
 namespace
 {
@@ -444,7 +444,7 @@ void maintainWeb()
         const uint32_t elapsed = net.millis() - restartRequested;
         if((webServer.idle() && elapsed > restartDelayMs) || elapsed > restartTimeoutMs)
         {
-            NVIC_SystemReset();
+            Nvic::systemReset();
         }
     }
 }
