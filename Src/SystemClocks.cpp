@@ -23,7 +23,7 @@
 #include "stm32h5xx.h"
 
 /**
- * Enables the instruction cache and the hit and miss monitors. Call after
+ * Enables the instruction cache (see ICacheConfig). Call after
  * Mpu::init(), which makes the system values (UID, OTP) non-cacheable.
  */
 void McuICacheEnable(void)

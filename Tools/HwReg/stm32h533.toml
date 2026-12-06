@@ -226,7 +226,7 @@ types   = { Channel = [0, 5], Channel2D = [6, 7] }
 "CR.WAYSEL" = { enum = { DirectMapped = 0, TwoWay = 1 }, doc = "Associativity, only writable with EN = 0 (reset: 2-way)" }
 
 # --------------------------------------------------------------------------- #
-# Core MPU (svd/armv8m_mpu.svd), Armv8-M ARM / PM0264
+# Core MPU (svd/armv8m_mpu.svd), PM0264 Rev 6 4.5.9 ff.
 [MPU]
 
 [MPU.registers]
@@ -239,6 +239,6 @@ types   = { Channel = [0, 5], Channel2D = [6, 7] }
 "RBAR.BASE"      = { doc = "Region base address >> 5 (32-byte aligned)" }
 "RLAR.LIMIT"     = { doc = "Last address of the region >> 5 (inclusive, the region ends at LIMIT:0x1F)" }
 "RLAR.ATTRINDX"  = { doc = "Index of the memory attribute in MAIR0 (0..3) / MAIR1 (4..7)" }
-# Attribute encoding: Device = 0b0000'dd00, Normal = outer[7:4] / inner[3:0]
+# Attribute encoding (PM0264 Tables 103/104): Device = 0b0000'dd00, Normal = outer[7:4] / inner[3:0]
 # with 0b0100 = non-cacheable, 0b10RW = write-through, 0b11RW = write-back.
 "MAIR?.ATTR*"    = { enum = { DeviceNGnRnE = 0x00, DeviceNGnRE = 0x04, DeviceNGRE = 0x08, DeviceGRE = 0x0C, NormalNonCacheable = 0x44, NormalWriteThroughRA = 0xAA, NormalWriteBackRWA = 0xFF } }

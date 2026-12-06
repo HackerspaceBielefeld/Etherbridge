@@ -11,7 +11,8 @@
 #include "CircularBuffer.hpp"
 #include "ProjectSettings.h"
 #include "MicroTimer.hpp"
-#include "EthernetServer.h"
+#include "Net/Address.hpp"
+#include "Net/TcpServer.hpp"
 
 typedef struct {
 	uint8_t ip[4];
@@ -44,10 +45,11 @@ enum status_t : uint8_t {
 typedef struct {
 	uint8_t tid[2];       // MBAP Transaction ID
 	uint8_t msgLen;       // lenght of Modbus message stored in queueData
-	IPAddress remIP;   // remote IP for UDP client (UDP response is sent back to remote IP)
-	uint16_t remPort;  // remote port for UDP client (UDP response is sent back to remote port)
-	uint8_t requestType;  // TCP client who sent the request
+	Net::Ip4 remIP;       // remote IP for UDP client (UDP response is sent back to remote IP)
+	uint16_t remPort;     // remote port for UDP client (UDP response is sent back to remote port)
+	uint8_t requestType;  // UDP/TCP/scan/priority flags, see ModbusTCP.h
 	uint8_t atts;         // attempts counter
+	Net::TcpServer::Connection conn{};  // TCP client who sent the request (stale handles are detected)
 } header_t;
 
 typedef struct {
@@ -86,10 +88,6 @@ enum state_t : uint8_t {
 };
 
 
-#ifdef ENABLE_DHCP
-extern bool dhcpSuccess;
-#endif /* ENABLE_DHCP */
-
 extern data_t data;
 
 extern uint8_t slaveStatus[SLAVE_ERROR_0B_QUEUE + 1][(MAX_SLAVES + 1 + 7) / 8];
@@ -104,11 +102,6 @@ extern bool scanReqInQueue;
 
 extern CircularBuffer<header_t, MAX_QUEUE_REQUESTS> queueHeaders;
 extern CircularBuffer<uint8_t, MAX_QUEUE_DATA> queueData;
-
-extern uint8_t maxSockNum;
-extern EthernetUDP Udp;
-extern EthernetServer modbusServer;
-extern EthernetServer webServer;
 
 extern uint8_t responseLen;
 extern uint8_t response[MAX_RESPONSE_LEN];

@@ -21,8 +21,6 @@
 #include "SysTick.h"
 #include "FastIo.hpp"
 
-#include "Ethernet.h"
-#include "EthernetUdp.h"
 #include "ProjectSettings.h"
 #include "CircularBuffer.hpp"
 #include "Timer.h"
@@ -45,17 +43,7 @@ uint8_t slaveStatus[SLAVE_ERROR_0B_QUEUE + 1][(MAX_SLAVES + 1 + 7) / 8];  // SLA
 CircularBuffer<header_t, MAX_QUEUE_REQUESTS> queueHeaders;  // queue of requests' headers and metadata
 CircularBuffer<uint8_t, MAX_QUEUE_DATA> queueData;             // queue of PDU data
 
-/****** ETHERNET AND SERIAL ******/
-
-uint8_t maxSockNum = MAX_SOCK_NUM;
-
-#ifdef ENABLE_DHCP
-bool dhcpSuccess = false;
-#endif /* ENABLE_DHCP */
-
-EthernetUDP Udp;
-EthernetServer modbusServer(DEFAULT_CONFIG.tcpPort);
-EthernetServer webServer(DEFAULT_CONFIG.webPort);
+/****** SERIAL ******/
 
 MicroTimer recvMicroTimer(microTim);
 MicroTimer sendMicroTimer(microTim);
@@ -122,9 +110,11 @@ void setup(void)
 
     eepromSelfTestOk = eeprom.selfTest();
 
-    do{
-        startEthernet();
-    } while(!dhcpSuccess);
+    // Not blocking: DHCP runs in maintainEthernet(), the static IP is used
+    // after DHCP_TIMEOUT without lease. Only a missing W5500 holds here.
+    while(!startEthernet())
+    {
+    }
 }
 
 int main(void)
@@ -135,10 +125,10 @@ int main(void)
 	for(;;)
 	{
 //	    scanRequest();
+	    maintainEthernet();
 	    sendSerial();
 	    recvUdp();
 	    recvSerial();
-	    manageSockets();
 
 	    ledPin.set();
 	}

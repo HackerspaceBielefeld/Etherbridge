@@ -21,13 +21,14 @@
 #include "RS485.hpp"
 #include "BoardPins.hpp"
 
-// ICACHE with hit and miss monitors, WAYSEL stays at its reset value (2-way).
+// ICACHE: WAYSEL stays at its reset value (2-way), hit/miss monitors stay off
+// (the 16-bit miss monitor saturates within seconds, RM0481 8.4.9).
 // Requires Mpu::init() first (system values non-cacheable).
 namespace ICacheConfig
 {
 using icache = hw::icache;
 
-constexpr auto cr = icache::CR::EN::Set | icache::CR::HITMEN::Set | icache::CR::MISSMEN::Set;
+constexpr auto cr = icache::CR::EN::Set;
 }
 
 /*

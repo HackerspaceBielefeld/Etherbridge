@@ -2,8 +2,8 @@
 <!--
 Hand-written description of the Armv8-M memory protection unit (MPU) as seen
 from the current security state (Cortex-M33). ST's device SVD does not cover the
-core peripherals. Source: Armv8-M Architecture Reference Manual (DDI0553),
-MPU register descriptions; PM0264 (STM32 Cortex-M33 programming manual), MPU.
+core peripherals. Source: PM0264 Rev 6 (STM32 Cortex-M33 programming manual,
+Datasheets/cortexm33-programming-manual.pdf), 4.5.9 to 4.5.17 "Memory Protection Unit".
 Number of regions: RM0481 Rev 2, 8 non-secure regions (MPU_TYPE reset value).
 
 Only the registers used by the firmware are listed (no RBAR_An/RLAR_An aliases).

@@ -45,13 +45,13 @@ const uint16_t MODBUS_SIZE = 256;        // maximum size of a MODBUS RTU frame i
 
 const uint8_t MAX_RESPONSE_LEN = 16;        // Max length (bytes) of the Modbus response shown in WebUI
 
-const uint16_t ETH_RESET_DELAY = 200;            // Delay (ms) during Ethernet start, wait for Ethernet shield to start (reset issue on low quality ethernet shields)
-const uint16_t TCP_RETRANSMISSION_TIMEOUT = 50;  // Ethernet controller’s timeout (ms), blocking (see https://www.arduino.cc/reference/en/libraries/ethernet/ethernet.setretransmissiontimeout/)
-const uint8_t TCP_RETRANSMISSION_COUNT = 3;         // Number of transmission attempts the Ethernet controller will make before giving up (see https://www.arduino.cc/reference/en/libraries/ethernet/ethernet.setretransmissioncount/)
+const uint16_t TCP_RETRANSMISSION_TIMEOUT = 50;  // W5500 retransmission timeout (ms, RTR), not blocking
+const uint8_t TCP_RETRANSMISSION_COUNT = 3;      // W5500 retransmissions before TIMEOUT (RCR)
+const uint8_t MODBUS_TCP_CONNECTIONS = 4;        // W5500 sockets for Modbus TCP (8 in total: DHCP and Modbus UDP use one each, the rest stays free for HTTP)
+const uint32_t DHCP_TIMEOUT = 60000;             // Time (ms) without DHCP lease before the static IP is used (DHCP keeps trying)
 const uint8_t SCAN_FUNCTION_FIRST = 0x03;   // Function code sent during Modbus RTU Scan request (first attempt)
 const uint8_t SCAN_FUNCTION_SECOND = 0x04;  // Function code sent during Modbus RTU Scan request (second attempt)
 const uint8_t SCAN_DATA_ADDRESS = 0x01;     // Data address sent during Modbus RTU Scan request (both attempts)
-const uint16_t TCP_DISCON_TIMEOUT = 500;         // Timeout (ms) for client DISCON socket command, non-blocking alternative to https://www.arduino.cc/reference/en/libraries/ethernet/client.setconnectiontimeout/
 const uint16_t WEB_IDLE_TIMEOUT = 400;           // Time (ms) from last client data after which webserver TCP socket could be disconnected, non-blocking.
 const uint16_t FETCH_INTERVAL = 2000;            // Fetch API interval (ms) for the Modbus Status webpage to renew data from JSON served by Arduino
 

@@ -64,6 +64,7 @@ static constexpr auto ctrl = mpu::CTRL::PRIVDEFENA::Set | mpu::CTRL::ENABLE::Set
  */
 inline void init(void)
 {
+    // Sequence and barriers: PM0264 4.5.19
     __DMB();                                   // complete outstanding accesses before reconfiguring
     hwreg::write(mpu::CTRL::ENABLE::Clr);      // regions must not change while the MPU is enabled
 

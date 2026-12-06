@@ -162,6 +162,29 @@ constinit Eeprom93LC86 eeprom(eepIf, BoardPins::Pin::EEP_ORG, BoardPins::Pin::EE
 // constinit: the USART is part of the type, no start-up code.
 constinit RS485<ModbusConfig::usart, ModbusConfig::rxBufferSize> modbus;
 
+namespace
+{
+/// Hardware access of the network library: SPI1 channel of the W5500,
+/// RSTn, INTn and the millisecond tick.
+class WzHal final : public Net::Hal
+{
+public:
+    constexpr WzHal() = default;
+
+    void spiBegin(void) const override { wzChannel.begin(); }
+    void spiEnd(void) const override { wzChannel.end(); }
+    void spiTransfer(const uint8_t * tx, uint8_t * rx, size_t len) const override { wzChannel.transfer(tx, rx, len); }
+    void setReset(bool active) const override { active ? wzRstPin.clr() : wzRstPin.set(); }
+    bool interruptActive(void) const override { return !wzIntPin.get(); }
+    uint32_t millis(void) const override { return SysTick_GetMillis(); }
+};
+
+constinit const WzHal wzHal;
+}
+
+constinit const Net::W5500 wzChip(wzHal);
+constinit Net::Interface net(wzHal, wzChip);
+
 extern "C" void USART2_IRQHandler(void)
 {
     modbus.handler();

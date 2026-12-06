@@ -41,7 +41,7 @@ Die erzeugten Header werden eingecheckt, damit der CubeIDE-Build kein Python bra
 
 **Zugriffsbreite:** `write()`/`read()` greifen immer mit 32 Bit zu. Wo die Breite eine Bedeutung hat, z. B. bei `SPI_TXDR`/`SPI_RXDR` (ein 32-Bit-Zugriff schiebt bis zu vier 8-Bit-Frames), gibt es `Reg::refAs<uint8_t>()`.
 
-**Kern-Peripherien** wie die MPU stehen nicht in der SVD von ST. Sie werden in einer eigenen, von Hand geschriebenen SVD beschrieben (`svd/armv8m_mpu.svd`, Quelle: Armv8-M ARM und PM0264) und unter `[device] extra_svds` eingetragen. Danach funktionieren sie wie jede andere Peripherie (`[MPU]` im Overlay, `hw::mpu`). Namen dürfen nicht doppelt vorkommen. Werte, die nach dem Reset UNKNOWN sind, stehen dort als 0.
+**Kern-Peripherien** wie die MPU stehen nicht in der SVD von ST. Sie werden in einer eigenen, von Hand geschriebenen SVD beschrieben (`svd/armv8m_mpu.svd`, Quelle: PM0264) und unter `[device] extra_svds` eingetragen. Danach funktionieren sie wie jede andere Peripherie (`[MPU]` im Overlay, `hw::mpu`). Namen dürfen nicht doppelt vorkommen. Werte, die nach dem Reset UNKNOWN sind, stehen dort als 0.
 
 **Doppelte Registersichten** blendet `skip = true` im Register-Eintrag aus. Die ST-SVD beschreibt bei den USARTs CR1, CR3 und ISR zweimal: im FIFO-Modus (`RXFNE`, `TXFNF`, …) und als `*_ALTERNATE1` mit den Namen ohne FIFO (`RXNE`, `TXE`, …) für dieselben Bits. Erzeugt wird nur die FIFO-Sicht (`"*_ALTERNATE1" = { skip = true }`). Feld-Einträge, die nur übersprungene Register treffen, lehnt der Generator ab.
 
