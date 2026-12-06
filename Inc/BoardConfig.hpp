@@ -203,7 +203,7 @@ namespace ModbusConfig
 using usart = hw::usart2;
 using rcc = hw::rcc;
 
-constexpr uint32_t baudrate = 9600;
+constexpr uint32_t baudrate = 115200;
 constexpr auto parity = RS485Line::Parity::None;
 constexpr auto stopBits = RS485Line::StopBits::One;
 constexpr uint8_t bitsPerByte = RS485Line::bitsPerByte(parity, stopBits);  // 8N1: 10

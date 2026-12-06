@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Etherbridge</title>
+<style>
+:root { --fg:#1d2733; --muted:#5f6b7a; --line:#d5dbe3; --bg:#f4f6f9; --card:#fff; --accent:#1f6feb; --err:#c62828; --ok:#2e7d32; }
+* { box-sizing: border-box; }
+body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--fg); background:var(--bg); }
+header { background:#1d2733; color:#fff; padding:14px 20px; }
+header h1 { margin:0; font-size:18px; font-weight:600; }
+header span { color:#aab4c0; font-size:13px; }
+main { max-width:640px; margin:20px auto; padding:0 16px 40px; }
+section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px 18px; margin-bottom:16px; }
+h2 { margin:0 0 12px; font-size:16px; }
+.row { display:grid; grid-template-columns: 200px 1fr; gap:6px 12px; align-items:center; margin:8px 0; }
+.row label { color:var(--muted); }
+input[type=text], input[type=number] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:5px; font:inherit; }
+input.bad { border-color:var(--err); background:#fdecea; }
+.inline { display:flex; gap:8px; }
+.inline input { flex:1; }
+button { font:inherit; padding:7px 14px; border-radius:5px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+button:disabled { opacity:.6; cursor:default; }
+.hint { color:var(--muted); font-size:13px; margin:4px 0 0; }
+.status { display:grid; grid-template-columns: 200px 1fr; gap:4px 12px; font-size:14px; }
+.status div:nth-child(odd) { color:var(--muted); }
+#msg { margin:12px 0 0; min-height:1.4em; }
+#msg.err { color:var(--err); }
+#msg.ok { color:var(--ok); }
+@media (max-width: 520px) { .row, .status { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><h1>Etherbridge</h1><span>Modbus TCP/UDP &harr; Modbus RTU Gateway</span></header>
+<main>
+<section>
+  <h2>Current state</h2>
+  <div class="status">
+    <div>Link</div><div id="cur-link">&ndash;</div>
+    <div>Address from</div><div id="cur-source">&ndash;</div>
+    <div>IP address</div><div id="cur-ip">&ndash;</div>
+    <div>Subnet mask</div><div id="cur-subnet">&ndash;</div>
+    <div>Gateway</div><div id="cur-gateway">&ndash;</div>
+    <div>DNS server</div><div id="cur-dns">&ndash;</div>
+  </div>
+</section>
+
+<form id="form" autocomplete="off">
+<section>
+  <h2>Network</h2>
+  <div class="row"><label for="dhcp">DHCP</label><div><input type="checkbox" id="dhcp"> Obtain an address automatically</div></div>
+  <p class="hint" id="static-hint"></p>
+  <div class="row"><label for="ip">IP address</label><input type="text" id="ip"></div>
+  <div class="row"><label for="subnet">Subnet mask</label><input type="text" id="subnet"></div>
+  <div class="row"><label for="gateway">Gateway</label><input type="text" id="gateway"></div>
+  <div class="row"><label for="dns">DNS server</label><input type="text" id="dns"></div>
+  <div class="row"><label for="mac">MAC address</label>
+    <div class="inline"><input type="text" id="mac"><button type="button" id="random-mac">Random</button></div></div>
+  <p class="hint">A random MAC address is locally administered (02:xx:xx:xx:xx:xx).</p>
+</section>
+
+<section>
+  <h2>Modbus TCP/UDP</h2>
+  <div class="row"><label for="tcpPort">TCP port</label><input type="number" id="tcpPort" min="1" max="65535"></div>
+  <div class="row"><label for="udpPort">UDP port</label><input type="number" id="udpPort" min="1" max="65535"></div>
+  <div class="row"><label for="rtuOverTcp">Protocol</label><div><input type="checkbox" id="rtuOverTcp"> Modbus RTU over TCP/UDP (instead of Modbus TCP/UDP)</div></div>
+  <div class="row"><label for="tcpTimeout">TCP idle timeout (s)</label><input type="number" id="tcpTimeout" min="1" max="3600"></div>
+  <p class="hint">Connections idle for longer than this may be closed to make room for new clients.</p>
+</section>
+
+<button type="submit" class="primary" id="save" disabled>Save and restart</button>
+<p id="msg"></p>
+</form>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const fields = ["ip", "subnet", "gateway", "dns", "mac", "tcpPort", "udpPort", "tcpTimeout"];
+let loaded = null;
+
+function message(text, cls) { const m = $("msg"); m.textContent = text; m.className = cls || ""; }
+
+function updateHint() {
+  $("static-hint").textContent = $("dhcp").checked
+    ? "The static values below are used if DHCP provides no address within " + (loaded ? loaded.dhcpTimeout : "?") + " s."
+    : "The static values below are used.";
+}
+
+async function load() {
+  try {
+    const r = await fetch("/api/config", { cache: "no-store" });
+    const c = await r.json();
+    loaded = c;
+    $("dhcp").checked = c.dhcp;
+    $("rtuOverTcp").checked = c.rtuOverTcp;
+    for (const f of fields) $(f).value = c[f];
+    const cur = c.current;
+    $("cur-link").textContent = cur.link ? "up" : "down";
+    $("cur-source").textContent = { dhcp: "DHCP", static: "static configuration", none: "none yet" }[cur.source];
+    for (const f of ["ip", "subnet", "gateway", "dns"]) $("cur-" + f).textContent = cur[f];
+    updateHint();
+    $("save").disabled = false;
+  } catch (e) {
+    message("Could not load the configuration.", "err");
+  }
+}
+
+$("dhcp").addEventListener("change", updateHint);
+
+$("random-mac").addEventListener("click", () => {
+  const b = crypto.getRandomValues(new Uint8Array(6));
+  b[0] = (b[0] & 0xfc) | 0x02;            // unicast, locally administered
+  $("mac").value = Array.from(b, x => x.toString(16).padStart(2, "0")).join(":");
+});
+
+$("form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  for (const f of fields) $(f).classList.remove("bad");
+  const body = new URLSearchParams();
+  body.set("dhcp", $("dhcp").checked ? "1" : "0");
+  body.set("rtuOverTcp", $("rtuOverTcp").checked ? "1" : "0");
+  for (const f of fields) body.set(f, $(f).value.trim());
+  $("save").disabled = true;
+  message("Saving …");
+  try {
+    const r = await fetch("/api/config", { method: "POST", body });
+    const res = await r.json();
+    if (!res.ok) {
+      if ($(res.field)) { $(res.field).classList.add("bad"); $(res.field).focus(); }
+      message(res.error, "err");
+      $("save").disabled = false;
+      return;
+    }
+  } catch (e) {
+    message("Saving failed.", "err");
+    $("save").disabled = false;
+    return;
+  }
+  const dhcp = $("dhcp").checked, ip = $("ip").value.trim();
+  if (!dhcp && ip !== loaded.current.ip) {
+    message("Saved. The device restarts and will be reachable at " + ip + ".", "ok");
+    setTimeout(() => { location.href = "http://" + ip + "/"; }, 5000);
+  } else {
+    message("Saved. The device restarts …" + (dhcp && $("mac").value !== loaded.mac
+      ? " With a new MAC address the DHCP server may assign a different IP address." : ""), "ok");
+    setTimeout(() => location.reload(), 5000);
+  }
+});
+
+load();
+</script>
+</body>
+</html>

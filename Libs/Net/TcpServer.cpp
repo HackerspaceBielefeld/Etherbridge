@@ -366,6 +366,12 @@ bool TcpServer::write(const Connection & c, const uint8_t * data, uint16_t len)
     return true;
 }
 
+bool TcpServer::sendComplete(const Connection & c) const
+{
+    const Slot * sl = slotOf(c);
+    return sl == nullptr || (!sl->sending && !sl->sendQueued);
+}
+
 void TcpServer::close(const Connection & c)
 {
     Slot * sl = slotOf(c);

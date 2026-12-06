@@ -48,6 +48,11 @@ public:
     bool writeByte(uint16_t addr, uint8_t data);
     bool writeBytes(uint16_t addr, const uint8_t * src, uint16_t len);
 
+    // Like writeBytes(), but only bytes that differ from the array content are
+    // written (each write cycle takes up to 5 ms and wears the cell).
+    // Returns false if an address is out of range or a byte does not read back.
+    bool updateBytes(uint16_t addr, const uint8_t * src, uint16_t len);
+
     // Writes a known pattern to a scratch area, reads it back and restores
     // nothing (scratch area only). Returns true if all bytes matched.
     bool selfTest(void);

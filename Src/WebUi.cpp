@@ -1,0 +1,421 @@
+/**
+* @file     WebUi.cpp
+* @brief    Configuration web page and JSON API, see WebUi.hpp.
+*
+* @author   Fki
+* @date     06.12.2026
+*
+* @version  1.0 - Initial version.
+*/
+
+#include "WebUi.hpp"
+
+#include <cstring>
+#include "Board.hpp"
+#include "ConfigStore.hpp"
+#include "ModbusTCP.h"
+#include "WebPage.hpp"
+#include "main.h"
+#include "Net/HttpServer.hpp"
+#include "stm32h5xx.h"      // NVIC_SystemReset()
+
+namespace
+{
+
+// ---- parsing ------------------------------------------------------------------
+
+int hexDigit(char c)
+{
+    if(c >= '0' && c <= '9') return c - '0';
+    if(c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if(c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+/**
+ * Finds key in an application/x-www-form-urlencoded body and decodes its
+ * value into out ('\0'-terminated). false if the key is missing, the value
+ * is malformed or does not fit.
+ */
+bool formValue(const char * body, uint16_t length, const char * key, char * out, size_t outSize)
+{
+    const size_t keyLength = std::strlen(key);
+    const char * end = body + length;
+    for(const char * p = body; p < end; )
+    {
+        const char * amp = static_cast<const char *>(std::memchr(p, '&', static_cast<size_t>(end - p)));
+        if(amp == nullptr)
+        {
+            amp = end;
+        }
+        const char * eq = static_cast<const char *>(std::memchr(p, '=', static_cast<size_t>(amp - p)));
+        if(eq != nullptr && static_cast<size_t>(eq - p) == keyLength && std::memcmp(p, key, keyLength) == 0)
+        {
+            size_t n = 0;
+            for(const char * q = eq + 1; q < amp; q++)
+            {
+                char c = *q;
+                if(c == '+')
+                {
+                    c = ' ';
+                }
+                else if(c == '%')
+                {
+                    if(amp - q < 3 || hexDigit(q[1]) < 0 || hexDigit(q[2]) < 0)
+                    {
+                        return false;
+                    }
+                    c = static_cast<char>(hexDigit(q[1]) * 16 + hexDigit(q[2]));
+                    q += 2;
+                }
+                if(n + 1 >= outSize)
+                {
+                    return false;
+                }
+                out[n++] = c;
+            }
+            out[n] = '\0';
+            return true;
+        }
+        p = amp + 1;
+    }
+    return false;
+}
+
+/// Decimal number without sign, 1..maxValue digits only.
+bool parseUint(const char * s, uint32_t maxValue, uint32_t & value)
+{
+    if(*s == '\0')
+    {
+        return false;
+    }
+    uint32_t v = 0;
+    for(; *s != '\0'; s++)
+    {
+        if(*s < '0' || *s > '9')
+        {
+            return false;
+        }
+        v = v * 10 + static_cast<uint32_t>(*s - '0');
+        if(v > maxValue)
+        {
+            return false;
+        }
+    }
+    value = v;
+    return true;
+}
+
+/// Dotted decimal "a.b.c.d".
+bool parseIp(const char * s, Net::Ip4 & ip)
+{
+    for(uint8_t i = 0; i < 4; i++)
+    {
+        uint32_t v = 0;
+        uint8_t digits = 0;
+        while(*s >= '0' && *s <= '9' && digits < 3)
+        {
+            v = v * 10 + static_cast<uint32_t>(*s++ - '0');
+            digits++;
+        }
+        if(digits == 0 || v > 255 || (i < 3 && *s++ != '.'))
+        {
+            return false;
+        }
+        ip.octets[i] = static_cast<uint8_t>(v);
+    }
+    return *s == '\0';
+}
+
+/// "xx:xx:xx:xx:xx:xx" (':' or '-').
+bool parseMac(const char * s, uint8_t mac[6])
+{
+    for(uint8_t i = 0; i < 6; i++)
+    {
+        const int hi = hexDigit(s[0]);
+        const int lo = hexDigit(s[1]);
+        if(hi < 0 || lo < 0)
+        {
+            return false;
+        }
+        mac[i] = static_cast<uint8_t>(hi * 16 + lo);
+        s += 2;
+        if(i < 5 && *s != ':' && *s != '-')
+        {
+            return false;
+        }
+        if(i < 5)
+        {
+            s++;
+        }
+    }
+    return *s == '\0';
+}
+
+uint32_t toU32(const Net::Ip4 & ip)
+{
+    return (static_cast<uint32_t>(ip.octets[0]) << 24) | (ip.octets[1] << 16) | (ip.octets[2] << 8) | ip.octets[3];
+}
+
+Net::Ip4 toIp(const uint8_t a[4])
+{
+    return Net::Ip4(a[0], a[1], a[2], a[3]);
+}
+
+// ---- validation -----------------------------------------------------------------
+
+struct FormError
+{
+    const char * field;
+    const char * message;
+};
+
+/**
+ * Reads and checks all fields of the form into config/mac.
+ * Returns nullptr on success, otherwise the first error.
+ */
+const FormError * readForm(const char * body, uint16_t length, config_t & config, uint8_t mac[6])
+{
+    static FormError error;
+    auto fail = [](const char * field, const char * message)
+    {
+        error = FormError{field, message};
+        return &error;
+    };
+    char v[24];
+    uint32_t n;
+
+    // Network
+    if(!formValue(body, length, "dhcp", v, sizeof(v)) || !parseUint(v, 1, n))
+        return fail("dhcp", "DHCP: 0 or 1 expected");
+    config.enableDhcp = (n == 1);
+
+    Net::Ip4 ip, subnet, gateway, dns;
+    if(!formValue(body, length, "ip", v, sizeof(v)) || !parseIp(v, ip))
+        return fail("ip", "Invalid IP address");
+    if(!formValue(body, length, "subnet", v, sizeof(v)) || !parseIp(v, subnet))
+        return fail("subnet", "Invalid subnet mask");
+    if(!formValue(body, length, "gateway", v, sizeof(v)) || !parseIp(v, gateway))
+        return fail("gateway", "Invalid gateway");
+    if(!formValue(body, length, "dns", v, sizeof(v)) || !parseIp(v, dns))
+        return fail("dns", "Invalid DNS server");
+
+    const uint32_t ipv = toU32(ip);
+    const uint32_t mask = toU32(subnet);
+    if(mask == 0 || ((~mask + 1) & ~mask) != 0 || mask > 0xFFFFFFFCu)
+        return fail("subnet", "Subnet mask must be contiguous (/1 to /30)");
+    if(ip.octets[0] == 0 || ip.octets[0] == 127 || ip.octets[0] >= 224)
+        return fail("ip", "Not a valid unicast address");
+    if((ipv & ~mask) == 0 || (ipv & ~mask) == ~mask)
+        return fail("ip", "Network or broadcast address of the subnet");
+    if(!gateway.isZero() && (toU32(gateway) & mask) != (ipv & mask))
+        return fail("gateway", "Gateway is not in the subnet (0.0.0.0 = no gateway)");
+
+    if(!formValue(body, length, "mac", v, sizeof(v)) || !parseMac(v, mac))
+        return fail("mac", "MAC address in the format xx:xx:xx:xx:xx:xx expected");
+    if(mac[0] & 0x01)
+        return fail("mac", "Multicast MAC address (odd first byte) not allowed");
+    if((mac[0] | mac[1] | mac[2] | mac[3] | mac[4] | mac[5]) == 0)
+        return fail("mac", "MAC address 00:00:00:00:00:00 not allowed");
+
+    // Modbus TCP/UDP
+    uint32_t tcpPort, udpPort, timeout;
+    if(!formValue(body, length, "tcpPort", v, sizeof(v)) || !parseUint(v, 65535, tcpPort) || tcpPort == 0)
+        return fail("tcpPort", "TCP port 1 to 65535");
+    if(tcpPort == config.webPort)
+        return fail("tcpPort", "TCP port is used by the web page");
+    if(!formValue(body, length, "udpPort", v, sizeof(v)) || !parseUint(v, 65535, udpPort) || udpPort == 0)
+        return fail("udpPort", "UDP port 1 to 65535");
+    if(!formValue(body, length, "rtuOverTcp", v, sizeof(v)) || !parseUint(v, 1, n))
+        return fail("rtuOverTcp", "RTU over TCP: 0 or 1 expected");
+    config.enableRtuOverTcp = (n == 1);
+    if(!formValue(body, length, "tcpTimeout", v, sizeof(v)) || !parseUint(v, 3600, timeout) || timeout == 0)
+        return fail("tcpTimeout", "Timeout 1 to 3600 s");
+
+    std::memcpy(config.ip, ip.octets.data(), 4);
+    std::memcpy(config.subnet, subnet.octets.data(), 4);
+    std::memcpy(config.gateway, gateway.octets.data(), 4);
+    std::memcpy(config.dns, dns.octets.data(), 4);
+    config.tcpPort = static_cast<uint16_t>(tcpPort);
+    config.udpPort = static_cast<uint16_t>(udpPort);
+    config.tcpTimeout = static_cast<uint16_t>(timeout);
+    return nullptr;
+}
+
+// ---- JSON -----------------------------------------------------------------------
+
+void jsonIp(Net::HttpResponse & res, const char * key, const Net::Ip4 & ip, bool comma = true)
+{
+    res.print("\"");
+    res.print(key);
+    res.print("\":\"");
+    res.print(ip);
+    res.print(comma ? "\"," : "\"");
+}
+
+void jsonUint(Net::HttpResponse & res, const char * key, uint32_t value)
+{
+    res.print("\"");
+    res.print(key);
+    res.print("\":");
+    res.print(value);
+    res.print(",");
+}
+
+void jsonBool(Net::HttpResponse & res, const char * key, bool value)
+{
+    res.print("\"");
+    res.print(key);
+    res.print(value ? "\":true," : "\":false,");
+}
+
+void jsonMac(Net::HttpResponse & res, const uint8_t mac[6])
+{
+    static const char hex[] = "0123456789abcdef";
+    char s[18];
+    for(uint8_t i = 0; i < 6; i++)
+    {
+        s[i * 3] = hex[mac[i] >> 4];
+        s[i * 3 + 1] = hex[mac[i] & 0x0F];
+        s[i * 3 + 2] = (i < 5) ? ':' : '\0';
+    }
+    res.print("\"mac\":\"");
+    res.print(s);
+    res.print("\",");
+}
+
+void configJson(Net::HttpResponse & res)
+{
+    const config_t & c = data.config;
+    const Net::IpConfig & now = net.ipConfig();
+    const char * source = dhcp.bound() ? "dhcp" : (now.ip.isZero() ? "none" : "static");
+
+    res.setContentType("application/json");
+    res.print("{");
+    jsonBool(res, "dhcp", c.enableDhcp);
+    jsonIp(res, "ip", toIp(c.ip));
+    jsonIp(res, "subnet", toIp(c.subnet));
+    jsonIp(res, "gateway", toIp(c.gateway));
+    jsonIp(res, "dns", toIp(c.dns));
+    jsonMac(res, data.mac);
+    jsonUint(res, "tcpPort", c.tcpPort);
+    jsonUint(res, "udpPort", c.udpPort);
+    jsonBool(res, "rtuOverTcp", c.enableRtuOverTcp);
+    jsonUint(res, "tcpTimeout", c.tcpTimeout);
+    jsonUint(res, "webPort", c.webPort);
+    jsonUint(res, "dhcpTimeout", DHCP_TIMEOUT / 1000);
+    res.print("\"current\":{\"source\":\"");
+    res.print(source);
+    res.print("\",");
+    jsonBool(res, "link", net.linkUp());
+    jsonIp(res, "ip", now.ip);
+    jsonIp(res, "subnet", now.subnet);
+    jsonIp(res, "gateway", now.gateway);
+    jsonIp(res, "dns", now.dns, false);
+    res.print("}}");
+}
+
+// ---- handler --------------------------------------------------------------------
+
+bool restartPending = false;
+uint32_t restartRequested = 0;
+
+constexpr uint32_t restartDelayMs = 200;        // after the response has left
+constexpr uint32_t restartTimeoutMs = 3000;     // restart even if the client does not close
+
+void postConfig(const Net::HttpRequest & req, Net::HttpResponse & res)
+{
+    res.setContentType("application/json");
+
+    config_t config = data.config;
+    uint8_t mac[6];
+    const FormError * err = readForm(req.body, req.bodyLength, config, mac);
+    if(err != nullptr)
+    {
+        res.setStatus(400);
+        res.print("{\"ok\":false,\"field\":\"");
+        res.print(err->field);
+        res.print("\",\"error\":\"");
+        res.print(err->message);
+        res.print("\"}");
+        return;
+    }
+    if(!ConfigStore::save(config, mac))
+    {
+        res.setStatus(500);
+        res.print("{\"ok\":false,\"field\":\"\",\"error\":\"EEPROM write failed\"}");
+        return;
+    }
+    res.print("{\"ok\":true}");
+    restartPending = true;
+    restartRequested = net.millis();
+}
+
+class WebUi final : public Net::HttpHandler
+{
+public:
+    constexpr WebUi() = default;
+
+    void handle(const Net::HttpRequest & req, Net::HttpResponse & res) override
+    {
+        using Method = Net::HttpRequest::Method;
+
+        if(req.pathIs("/") || req.pathIs("/index.html"))
+        {
+            if(req.method != Method::Get)
+            {
+                res.setStatus(405);
+                res.print("Method Not Allowed");
+                return;
+            }
+            res.setContentType("text/html; charset=utf-8");
+            res.setBody(WebPage::indexHtmlGz, sizeof(WebPage::indexHtmlGz), true);
+        }
+        else if(req.pathIs("/api/config"))
+        {
+            if(req.method == Method::Get)
+            {
+                configJson(res);
+            }
+            else if(req.method == Method::Post)
+            {
+                postConfig(req, res);
+            }
+            else
+            {
+                res.setStatus(405);
+                res.print("Method Not Allowed");
+            }
+        }
+        else
+        {
+            res.setStatus(404);
+            res.print("Not Found");
+        }
+    }
+};
+
+constinit WebUi webUi;
+Net::HttpServer::Buffers webBuffers;            // zero-initialised: .bss
+constinit Net::HttpServer webServer(net, webUi, webBuffers);
+
+} // namespace
+
+void startWeb()
+{
+    webServer.begin(data.config.webPort);
+}
+
+void maintainWeb()
+{
+    webServer.poll();
+
+    if(restartPending)
+    {
+        const uint32_t elapsed = net.millis() - restartRequested;
+        if((webServer.idle() && elapsed > restartDelayMs) || elapsed > restartTimeoutMs)
+        {
+            NVIC_SystemReset();
+        }
+    }
+}

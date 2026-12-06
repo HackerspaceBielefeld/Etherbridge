@@ -27,6 +27,9 @@
 #include "ModbusTCP.h"
 #include "main.h"
 #include "ModbusRTU.h"
+#include "ConfigStore.hpp"
+#include "Rng.hpp"
+#include "WebUi.hpp"
 
 enum flow_t : uint8_t {
   DATA_TX,
@@ -74,47 +77,47 @@ uint8_t test = 0x55;
 uint8_t testBuf[256];
 size_t testBufSize;
 
-static void setMacAddr(void)
+/**
+ * Loads the configuration from the EEPROM. Without a valid block (first
+ * start, layout change) the defaults and a random, locally administered MAC
+ * are used and stored at once, so the MAC stays the same from then on.
+ */
+static void loadConfig(void)
 {
-    data.mac[0] = 0x00; //Wiznet
-    data.mac[1] = 0x08; //MAC
-    data.mac[2] = 0xDC; //Prefix
+    if(ConfigStore::load(data.config, data.mac))
+    {
+        return;
+    }
+    data.config = DEFAULT_CONFIG;
 
-    CRC->CR |= CRC_CR_RESET;
-    while(CRC->CR & CRC_CR_RESET);
+    uint32_t r[2] = {};
+    if(!Rng::generate(r, 2))
+    {
+        r[0] = SYS_uid[0] ^ SYS_uid[2];     // RNG failed: derive from the unique ID
+        r[1] = SYS_uid[1];
+    }
+    data.mac[0] = static_cast<uint8_t>((r[0] & 0xFC) | 0x02);   // unicast, locally administered
+    data.mac[1] = static_cast<uint8_t>(r[0] >> 8);
+    data.mac[2] = static_cast<uint8_t>(r[0] >> 16);
+    data.mac[3] = static_cast<uint8_t>(r[1]);
+    data.mac[4] = static_cast<uint8_t>(r[1] >> 8);
+    data.mac[5] = static_cast<uint8_t>(r[1] >> 16);
 
-    CRC->DR = SYS_uid[0];
-    CRC->DR = SYS_uid[1];
-    CRC->DR = SYS_uid[2];
-
-    uint32_t crcForMac = CRC->DR;
-
-    data.mac[3] = crcForMac & 0xFF;
-    data.mac[4] = (crcForMac >> 8) & 0xFF;
-    data.mac[5] = (crcForMac >> 16) & 0xFF;
-
-    RCC->AHB1ENR &= ~(RCC_AHB1ENR_CRCEN);
+    ConfigStore::save(data.config, data.mac);
 }
-
-// TODO(eeprom): temporary hardware bring-up check. Inspect via debugger, then
-// remove once EEPROM config persistence is wired up.
-volatile bool eepromSelfTestOk = false;
 
 void setup(void)
 {
     BRD_init();
 
-    data.config = DEFAULT_CONFIG;
-
-    setMacAddr();
-
-    eepromSelfTestOk = eeprom.selfTest();
+    loadConfig();
 
     // Not blocking: DHCP runs in maintainEthernet(), the static IP is used
     // after DHCP_TIMEOUT without lease. Only a missing W5500 holds here.
     while(!startEthernet())
     {
     }
+    startWeb();
 }
 
 int main(void)
@@ -126,6 +129,7 @@ int main(void)
 	{
 //	    scanRequest();
 	    maintainEthernet();
+	    maintainWeb();
 	    sendSerial();
 	    recvUdp();
 	    recvSerial();

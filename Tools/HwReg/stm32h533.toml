@@ -242,3 +242,10 @@ types   = { Channel = [0, 5], Channel2D = [6, 7] }
 # Attribute encoding (PM0264 Tables 103/104): Device = 0b0000'dd00, Normal = outer[7:4] / inner[3:0]
 # with 0b0100 = non-cacheable, 0b10RW = write-through, 0b11RW = write-back.
 "MAIR?.ATTR*"    = { enum = { DeviceNGnRnE = 0x00, DeviceNGnRE = 0x04, DeviceNGRE = 0x08, DeviceGRE = 0x0C, NormalNonCacheable = 0x44, NormalWriteThroughRA = 0xAA, NormalWriteBackRWA = 0xFF } }
+
+# --------------------------------------------------------------------------- #
+# True random number generator (RM0481 32), used for the default MAC address.
+[RNG]
+
+[RNG.registers]
+"SR" = { clear_on_write = "w0" }   # RM0481 32.7.2: SEIS, CEIS rc_w0

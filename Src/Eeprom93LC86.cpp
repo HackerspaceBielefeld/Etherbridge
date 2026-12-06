@@ -124,6 +124,45 @@ bool Eeprom93LC86::writeBytes(uint16_t addr, const uint8_t * src, uint16_t len)
     return true;
 }
 
+bool Eeprom93LC86::updateBytes(uint16_t addr, const uint8_t * src, uint16_t len)
+{
+    if (len == 0 || (uint32_t)addr + len > SIZE)
+    {
+        return false;
+    }
+
+    bool enabled = false;
+    for (uint16_t i = 0; i < len; i++)
+    {
+        if (readByte(addr + i) == src[i])
+        {
+            continue;
+        }
+        if (!enabled)
+        {
+            pe.set();     // release write protection
+            cmdEwen();    // enable erase/write latch
+            enabled = true;
+        }
+        writeByteRaw(addr + i, src[i]);
+        waitWriteCycle();
+    }
+    if (enabled)
+    {
+        cmdEwds();
+        pe.clr();
+    }
+
+    for (uint16_t i = 0; i < len; i++)
+    {
+        if (readByte(addr + i) != src[i])
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool Eeprom93LC86::selfTest(void)
 {
     // Use a scratch area at the very top of the array so a future config block

@@ -70,6 +70,10 @@ public:
     /// connection is gone or the TX buffer has less than len bytes free.
     bool write(const Connection & c, const uint8_t * data, uint16_t len);
 
+    /// true when everything written has left the chip (or the client is gone),
+    /// e.g. to close a connection after the last response.
+    bool sendComplete(const Connection & c) const;
+
     /// Graceful close (DISCON), the socket is reused once the chip has closed it.
     void close(const Connection & c);
 
