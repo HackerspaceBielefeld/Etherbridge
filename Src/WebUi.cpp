@@ -15,6 +15,7 @@
 #include "BoardConfig.hpp"
 #include "ConfigStore.hpp"
 #include "ModbusTCP.h"
+#include "MsTick.hpp"
 #include "WebPage.hpp"
 #include "main.h"
 #include "Net/HttpServer.hpp"
@@ -307,11 +308,26 @@ void jsonMac(Net::HttpResponse & res, const uint8_t mac[6])
     res.print("\",");
 }
 
+/// "current":{...} - IP settings in use and their source (no trailing comma).
+void currentJson(Net::HttpResponse & res)
+{
+    const Net::IpConfig & now = net.ipConfig();
+    const char * source = dhcp.bound() ? "dhcp" : (now.ip.isZero() ? "none" : "static");
+
+    res.print("\"current\":{\"source\":\"");
+    res.print(source);
+    res.print("\",");
+    jsonBool(res, "link", net.linkUp());
+    jsonIp(res, "ip", now.ip);
+    jsonIp(res, "subnet", now.subnet);
+    jsonIp(res, "gateway", now.gateway);
+    jsonIp(res, "dns", now.dns, false);
+    res.print("}");
+}
+
 void configJson(Net::HttpResponse & res)
 {
     const config_t & c = data.config;
-    const Net::IpConfig & now = net.ipConfig();
-    const char * source = dhcp.bound() ? "dhcp" : (now.ip.isZero() ? "none" : "static");
 
     res.setContentType("application/json");
     res.print("{");
@@ -333,15 +349,72 @@ void configJson(Net::HttpResponse & res)
     jsonUint(res, "attempts", c.serialAttempts);
     jsonUint(res, "frameDelay", c.frameDelay);
     jsonUint(res, "dhcpTimeout", DHCP_TIMEOUT / 1000);
-    res.print("\"current\":{\"source\":\"");
-    res.print(source);
-    res.print("\",");
-    jsonBool(res, "link", net.linkUp());
-    jsonIp(res, "ip", now.ip);
-    jsonIp(res, "subnet", now.subnet);
-    jsonIp(res, "gateway", now.gateway);
-    jsonIp(res, "dns", now.dns, false);
+    currentJson(res);
+    res.print("}");
+}
+
+// ---- status ---------------------------------------------------------------------
+
+uint32_t uptimeSeconds = 0;
+uint32_t uptimeMark = 0;        // MsTick time of the last counted second
+uint32_t countersResetAt = 0;   // uptimeSeconds at the last counter reset (0 = start)
+
+/// Counts full seconds; called every main loop pass, so the 32 bit ms tick
+/// never wraps unnoticed (uptime up to 136 years).
+void updateUptime()
+{
+    const uint32_t now = MsTick::millis();
+    while(now - uptimeMark >= 1000)
+    {
+        uptimeMark += 1000;
+        uptimeSeconds++;
+    }
+}
+
+/**
+ * GET /api/status: uptime, current IP settings, the age of the counters
+ * (countersAge, s since the start or the last reset) and the Modbus counters
+ * (data.errorCnt, see setSlaveStatus() and checkRequest()):
+ *   ok              responses forwarded to the client
+ *   exception       slave answered with an exception response
+ *   noResponse      exception 0x0B sent (no answer after all attempts, or a
+ *                   request to a slave known as not responding)
+ *   timeout         response timeouts, every attempt
+ *   invalidRtu      RTU frames dropped (CRC, character error, not expected)
+ *   invalidRequest  TCP/UDP requests dropped (MBAP header, CRC, length)
+ *   overload        exception 0x0A sent (request queue full)
+ */
+void statusJson(Net::HttpResponse & res)
+{
+    updateUptime();
+    res.setContentType("application/json");
+    res.print("{");
+    jsonUint(res, "uptime", uptimeSeconds);
+    jsonUint(res, "countersAge", uptimeSeconds - countersResetAt);
+    currentJson(res);
+    res.print(",\"counters\":{");
+    jsonUint(res, "ok", data.errorCnt[SLAVE_OK]);
+    jsonUint(res, "exception", data.errorCnt[SLAVE_ERROR_0X]);
+    jsonUint(res, "noResponse", data.errorCnt[SLAVE_ERROR_0B]);
+    jsonUint(res, "timeout", data.errorCnt[ERROR_TIMEOUT]);
+    jsonUint(res, "invalidRtu", data.errorCnt[ERROR_RTU]);
+    jsonUint(res, "invalidRequest", data.errorCnt[ERROR_TCP]);
+    res.print("\"overload\":");
+    res.print(data.errorCnt[SLAVE_ERROR_0A]);
     res.print("}}");
+}
+
+/// POST /api/counters/reset: clears all Modbus counters (not the uptime).
+void resetCounters(Net::HttpResponse & res)
+{
+    updateUptime();
+    for(uint32_t & c : data.errorCnt)
+    {
+        c = 0;
+    }
+    countersResetAt = uptimeSeconds;
+    res.setContentType("application/json");
+    res.print("{\"ok\":true}");
 }
 
 // ---- handler --------------------------------------------------------------------
@@ -400,6 +473,26 @@ public:
             res.setContentType("text/html; charset=utf-8");
             res.setBody(WebPage::indexHtmlGz, sizeof(WebPage::indexHtmlGz), true);
         }
+        else if(req.pathIs("/api/status"))
+        {
+            if(req.method != Method::Get)
+            {
+                res.setStatus(405);
+                res.print("Method Not Allowed");
+                return;
+            }
+            statusJson(res);
+        }
+        else if(req.pathIs("/api/counters/reset"))
+        {
+            if(req.method != Method::Post)
+            {
+                res.setStatus(405);
+                res.print("Method Not Allowed");
+                return;
+            }
+            resetCounters(res);
+        }
         else if(req.pathIs("/api/config"))
         {
             if(req.method == Method::Get)
@@ -438,6 +531,7 @@ void startWeb()
 void maintainWeb()
 {
     webServer.poll();
+    updateUptime();
 
     if(restartPending)
     {

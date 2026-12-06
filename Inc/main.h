@@ -50,7 +50,7 @@ typedef struct {
 	uint8_t msgLen;       // lenght of Modbus message stored in queueData
 	Net::Ip4 remIP;       // remote IP for UDP client (UDP response is sent back to remote IP)
 	uint16_t remPort;     // remote port for UDP client (UDP response is sent back to remote port)
-	uint8_t requestType;  // UDP/TCP/scan/priority flags, see ModbusTCP.h
+	uint8_t requestType;  // UDP/TCP/broadcast/priority flags, see ModbusTCP.h
 	uint8_t atts;         // attempts counter
 	Net::TcpServer::Connection conn{};  // TCP client who sent the request (stale handles are detected)
 } header_t;
@@ -103,8 +103,6 @@ extern uint8_t priorityReqInQueue;
 extern uint16_t queueDataSize;
 extern uint8_t queueHeadersSize;
 
-extern uint8_t scanCounter;
-extern bool scanReqInQueue;
 
 extern CircularBuffer<header_t, MAX_QUEUE_REQUESTS> queueHeaders;
 extern CircularBuffer<uint8_t, MAX_QUEUE_DATA> queueData;

@@ -150,34 +150,6 @@ void maintainEthernet() {
   }
 }
 
-void scanRequest() {
-  // Insert scan request into queue, allow only one scan request in a queue
-  static uint8_t scanCommand[] = { SCAN_FUNCTION_FIRST, 0x00, SCAN_DATA_ADDRESS, 0x00, 0x01 };
-  if (scanCounter != 0 && queueHeaders.available() > 1 && queueData.available() > sizeof(scanCommand) + 1 && scanReqInQueue == false) {
-    scanReqInQueue = true;
-    // Store scan request in request queue
-    queueHeaders.push(header_t{
-      { 0x00, 0x00 },           // tid[2]
-      sizeof(scanCommand) + 1,  // msgLen
-      Net::Ip4{},               // remIP
-      0,                        // remPort
-      SCAN_REQUEST,             // requestType
-      0,                        // atts
-    });
-    queueData.push(scanCounter);  // address of the scanned slave
-    for (uint8_t i = 0; i < sizeof(scanCommand); i++) {
-      queueData.push(scanCommand[i]);
-    }
-    if (scanCommand[0] == SCAN_FUNCTION_FIRST) {
-      scanCommand[0] = SCAN_FUNCTION_SECOND;
-    } else {
-      scanCommand[0] = SCAN_FUNCTION_FIRST;
-      scanCounter++;
-    }
-    if (scanCounter == MAX_SLAVES + 1) scanCounter = 0;
-  }
-}
-
 /**************************************************************************/
 /*!
   @brief Receives Modbus UDP (or Modbus RTU over UDP) messages, calls @ref checkRequest()
@@ -217,7 +189,7 @@ void recvUdp() {
   @param msgLength Length of the Modbus TCP/UDP requests
   @param remoteIP Remote IP
   @param remotePort Remote port
-  @param requestType UDP or TCP, priority or scan request
+  @param requestType UDP or TCP request
   @param conn TCP connection of the client (TCP requests only)
   @return Modbus error code to be sent back to the recipient.
 */
@@ -245,7 +217,7 @@ uint8_t checkRequest(uint8_t inBuffer[], uint16_t msgLength, const Net::Ip4 & re
   }
   // check if we have space in request queue
   if (queueHeaders.available() < 1 || queueData.available() < msgLength) {
-    setSlaveStatus(inBuffer[addressPos], SLAVE_ERROR_0A, true, false);
+    setSlaveStatus(inBuffer[addressPos], SLAVE_ERROR_0A, true);
     return 0x0A;  // return Modbus error code 10 (Gateway Overloaded)
   }
   // allow only one request to non responding slaves
@@ -253,14 +225,14 @@ uint8_t checkRequest(uint8_t inBuffer[], uint16_t msgLength, const Net::Ip4 & re
     data.errorCnt[SLAVE_ERROR_0B]++;
     return 0x0B;  // return Modbus error code 11 (Gateway Target Device Failed to Respond)
   } else if (getSlaveStatus(inBuffer[addressPos], SLAVE_ERROR_0B)) {
-    setSlaveStatus(inBuffer[addressPos], SLAVE_ERROR_0B_QUEUE, true, false);
+    setSlaveStatus(inBuffer[addressPos], SLAVE_ERROR_0B_QUEUE, true);
   } else {
     // Add PRIORITY_REQUEST flag to requests for responding slaves
     requestType = requestType | PRIORITY_REQUEST;
     priorityReqInQueue++;
   }
   if (inBuffer[addressPos] == 0x00) {          // Modbus Broadcast
-    requestType = requestType | SCAN_REQUEST;  // Treat broadcast as scan (only one attempt, short timeout, do not expect response)
+    requestType = requestType | BROADCAST_REQUEST;  // only one attempt, BROADCAST_DELAY, no response expected
   }
   // all checkes passed OK, we can store the incoming data in request queue
   if ((requestType & TCP_REQUEST) && conn.socket < Net::W5500::socketCount) {
@@ -285,7 +257,7 @@ uint8_t checkRequest(uint8_t inBuffer[], uint16_t msgLength, const Net::Ip4 & re
   return 0;
 }
 
-void setSlaveStatus(const uint8_t slave, uint8_t status, const bool value, const bool isScan) {
+void setSlaveStatus(const uint8_t slave, uint8_t status, const bool value) {
   if (slave > MAX_SLAVES || status > SLAVE_ERROR_0B_QUEUE) return;  // reserved address (248..255) or invalid status
   if (value == 0) {
     slaveStatus[status][slave / 8] &= ~masks[slave & 7];
@@ -294,7 +266,7 @@ void setSlaveStatus(const uint8_t slave, uint8_t status, const bool value, const
       slaveStatus[i][slave / 8] &= ~masks[slave & 7];  // set all other flags to false, SLAVE_ERROR_0B_QUEUE is the last slave status
     }
     slaveStatus[status][slave / 8] |= masks[slave & 7];
-    if (status != SLAVE_ERROR_0B_QUEUE && isScan == false) data.errorCnt[status]++;  // there is no counter for SLAVE_ERROR_0B_QUEUE, ignor scans in statistics
+    if (status != SLAVE_ERROR_0B_QUEUE) data.errorCnt[status]++;  // there is no counter for SLAVE_ERROR_0B_QUEUE
   }
 }
 
@@ -332,14 +304,13 @@ void sendResponse(const uint8_t MBAP[], const uint8_t PDU[], const uint16_t pduL
     }
   } else if (myHeader.requestType & TCP_REQUEST) {
     modbusTcp.write(myHeader.conn, out, len);  // false if the client has gone in the meantime
-  }    // else SCAN_REQUEST (no data.ethCnt[DATA_TX], but yes delete request)
+  }    // else broadcast: no response
   deleteRequest();
 }
 
 void deleteRequest()  // delete request from queue
 {
   header_t myHeader = queueHeaders.first();
-  if (myHeader.requestType & SCAN_REQUEST) scanReqInQueue = false;
   if ((myHeader.requestType & TCP_REQUEST) && myHeader.conn.socket < Net::W5500::socketCount) {
     uint8_t & pending = requestsInQueue[myHeader.conn.socket];
     if (pending > 0 && --pending == 0) {

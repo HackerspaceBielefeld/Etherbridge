@@ -5,6 +5,8 @@
 *
 *           GET  /             page (gzip)
 *           GET  /api/config   stored configuration and current IP settings (JSON)
+*           GET  /api/status   uptime, current IP settings, Modbus counters (JSON)
+*           POST /api/counters/reset   clears the Modbus counters
 *           POST /api/config   new configuration (application/x-www-form-urlencoded);
 *                              checked, written to the EEPROM, then the device restarts
 *

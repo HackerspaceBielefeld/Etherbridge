@@ -39,7 +39,7 @@ const uint8_t DEFAULT_FRAME_DELAY = 0;              // Default delay (ms) after 
                                                     // (the 3.5 character gap is already ensured by the end of frame detection)
 const uint16_t DEFAULT_RESPONSE_TIMEPOUT = 500;  // Default Response Timeout (ms, from the end of the request)
 const uint8_t DEFAULT_ATTEMPTS = 3;                 // Default Attempts
-const uint16_t SCAN_TIMEOUT = 200;       // Timeout (ms) for Modbus scan requests
+const uint16_t BROADCAST_DELAY = 200;    // Pause (ms) after a broadcast (address 0, no response), typical turnaround delay 100..200 ms
 
 /****** ADVANCED SETTINGS ******/
 const uint8_t MAX_QUEUE_REQUESTS = 10;      // max number of TCP or UDP requests stored in a queue
@@ -54,9 +54,6 @@ const uint16_t TCP_RETRANSMISSION_TIMEOUT = 50;  // W5500 retransmission timeout
 const uint8_t TCP_RETRANSMISSION_COUNT = 3;      // W5500 retransmissions before TIMEOUT (RCR)
 const uint8_t MODBUS_TCP_CONNECTIONS = 4;        // W5500 sockets for Modbus TCP (8 in total: DHCP and Modbus UDP use one each, the rest stays free for HTTP)
 const uint32_t DHCP_TIMEOUT = 60000;             // Time (ms) without DHCP lease before the static IP is used (DHCP keeps trying)
-const uint8_t SCAN_FUNCTION_FIRST = 0x03;   // Function code sent during Modbus RTU Scan request (first attempt)
-const uint8_t SCAN_FUNCTION_SECOND = 0x04;  // Function code sent during Modbus RTU Scan request (second attempt)
-const uint8_t SCAN_DATA_ADDRESS = 0x01;     // Data address sent during Modbus RTU Scan request (both attempts)
 const uint16_t WEB_IDLE_TIMEOUT = 400;           // Time (ms) from last client data after which webserver TCP socket could be disconnected, non-blocking.
 const uint16_t FETCH_INTERVAL = 2000;            // Fetch API interval (ms) for the Modbus Status webpage to renew data from JSON served by Arduino
 

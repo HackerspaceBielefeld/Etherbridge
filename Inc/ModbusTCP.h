@@ -15,7 +15,7 @@
 #include "Net/UdpSocket.hpp"
 
 #define PRIORITY_REQUEST 0x80   //B1000 0000  // Request to slave which is not "nonresponding"
-#define SCAN_REQUEST 0x40       //B0100 0000      // Request triggered by slave scanner
+#define BROADCAST_REQUEST 0x40  //B0100 0000      // Broadcast (address 0): one attempt, no response expected
 #define UDP_REQUEST 0x20        //B0010 0000       // UDP request
 #define TCP_REQUEST 0x08        //B0000 1000       // TCP request, the client is header_t::conn
 
@@ -31,11 +31,10 @@ bool startEthernet();
 /// and received TCP requests.
 void maintainEthernet();
 
-void scanRequest();
 void recvUdp();
 uint8_t checkRequest(uint8_t inBuffer[], uint16_t msgLength, const Net::Ip4 & remoteIP, uint16_t remotePort,
                      uint8_t requestType, const Net::TcpServer::Connection & conn = {});
-void setSlaveStatus(const uint8_t slave, uint8_t status, const bool value, const bool isScan);
+void setSlaveStatus(const uint8_t slave, uint8_t status, const bool value);
 bool getSlaveStatus(const uint8_t slave, const uint8_t status);
 void sendResponse(const uint8_t MBAP[], const uint8_t PDU[], const uint16_t pduLength);
 void deleteRequest();

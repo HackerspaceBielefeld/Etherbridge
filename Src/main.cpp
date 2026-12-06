@@ -52,14 +52,12 @@ CircularBuffer<uint8_t, MAX_QUEUE_DATA> queueData;             // queue of PDU d
 Timer eepromTimer;    // timer to delay writing statistics to EEPROM
 Timer checkEthTimer;  // timer to check SPI connection with ethernet shield
 
-uint8_t scanCounter = 1;  // Start Modbus RTU scan after boot
 
 
 uint8_t serialState;
 
 /****** RUN TIME AND DATA COUNTERS ******/
 
-bool scanReqInQueue = false;  // Scan request is in the queue
 uint8_t priorityReqInQueue;      // Counter for priority requests in the queue
 
 uint8_t response[MAX_RESPONSE_LEN];  // buffer to store the last Modbus response
@@ -128,7 +126,6 @@ int main(void)
     //Main loop
 	for(;;)
 	{
-//	    scanRequest();
 	    maintainEthernet();
 	    maintainWeb();
 	    sendSerial();

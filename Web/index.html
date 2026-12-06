@@ -36,6 +36,8 @@ button:disabled { opacity:.6; cursor:default; }
 .hint { color:var(--muted); font-size:13px; margin:4px 0 0; }
 .status { display:grid; grid-template-columns: 200px 1fr; gap:4px 12px; font-size:14px; }
 .status div:nth-child(odd) { color:var(--muted); }
+.status .num { font-variant-numeric: tabular-nums; }
+.status .num.bad { color:var(--err); font-weight:600; }
 .savebar { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
 #dirty { color:var(--muted); font-size:13px; }
 #msg { margin:12px 0 0; min-height:1.4em; }
@@ -72,7 +74,26 @@ button:disabled { opacity:.6; cursor:default; }
     <div>DNS server</div><div id="cur-dns">&ndash;</div>
     <div>MAC address</div><div id="cur-mac">&ndash;</div>
     <div>RS485</div><div id="cur-rtu">&ndash;</div>
+    <div>Uptime</div><div id="cur-uptime">&ndash;</div>
   </div>
+</section>
+
+<section data-page="status">
+  <h2>Modbus communication</h2>
+  <div class="status">
+    <div>Responses forwarded</div><div class="num" id="cnt-ok">&ndash;</div>
+    <div>Exception responses from slaves</div><div class="num" id="cnt-exception" data-error>&ndash;</div>
+    <div>No response (exception 0x0B)</div><div class="num" id="cnt-noResponse" data-error>&ndash;</div>
+    <div>Response timeouts</div><div class="num" id="cnt-timeout" data-error>&ndash;</div>
+    <div>Invalid RTU frames</div><div class="num" id="cnt-invalidRtu" data-error>&ndash;</div>
+    <div>Invalid TCP/UDP requests</div><div class="num" id="cnt-invalidRequest" data-error>&ndash;</div>
+    <div>Gateway overloaded (exception 0x0A)</div><div class="num" id="cnt-overload" data-error>&ndash;</div>
+  </div>
+  <div class="savebar" style="margin-top:12px">
+    <button type="button" id="reset-counters">Reset counters</button>
+    <span class="hint" id="counters-age"></span>
+  </div>
+  <p class="hint">Response timeouts count every attempt; &ldquo;no response&rdquo; is reported once all attempts have failed. Invalid RTU frames: wrong CRC, parity or framing errors, or responses that were not expected.</p>
 </section>
 
 <form id="form" autocomplete="off">
@@ -145,7 +166,58 @@ function show(page) {
   for (const s of document.querySelectorAll("section[data-page]")) s.hidden = s.dataset.page !== page;
   for (const a of $("nav").querySelectorAll("a")) a.classList.toggle("active", a.dataset.page === page);
   $("savebar").hidden = page === "status";
+  currentPage = page;
+  statusPolling(page === "status" && !document.hidden);
 }
+// ---- status (refreshed while the status page is shown) ----
+const counters = ["ok", "exception", "noResponse", "timeout", "invalidRtu", "invalidRequest", "overload"];
+let statusTimer = null;
+let currentPage = "status";
+
+function uptimeText(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
+  const hms = [h, m, s % 60].map(x => String(x).padStart(2, "0")).join(":");
+  return d > 0 ? d + " d " + hms : hms;
+}
+
+function showCurrent(cur) {
+  $("cur-link").textContent = cur.link ? "up" : "down";
+  $("cur-source").textContent = { dhcp: "DHCP", static: "static configuration", none: "none yet" }[cur.source];
+  for (const f of ["ip", "subnet", "gateway", "dns"]) $("cur-" + f).textContent = cur[f];
+}
+
+async function refreshStatus() {
+  try {
+    const r = await fetch("/api/status", { cache: "no-store" });
+    const st = await r.json();
+    showCurrent(st.current);
+    $("cur-uptime").textContent = uptimeText(st.uptime);
+    $("counters-age").textContent = st.countersAge === st.uptime
+      ? "Counting since the start" : "Counting since the reset " + uptimeText(st.countersAge) + " ago";
+    for (const c of counters) {
+      const el = $("cnt-" + c);
+      el.textContent = st.counters[c];
+      el.classList.toggle("bad", el.hasAttribute("data-error") && st.counters[c] > 0);
+    }
+  } catch (e) { /* device restarting or unreachable: keep the last values */ }
+}
+
+function statusPolling(on) {
+  if (on && !statusTimer) { refreshStatus(); statusTimer = setInterval(refreshStatus, 2000); }
+  if (!on && statusTimer) { clearInterval(statusTimer); statusTimer = null; }
+}
+document.addEventListener("visibilitychange", () => statusPolling(!document.hidden && currentPage === "status"));
+
+$("reset-counters").addEventListener("click", async () => {
+  if (!confirm("Reset all Modbus counters to 0?")) return;
+  $("reset-counters").disabled = true;
+  try {
+    await fetch("/api/counters/reset", { method: "POST" });
+    await refreshStatus();
+  } catch (e) { /* the next refresh shows the state */ }
+  $("reset-counters").disabled = false;
+});
+
 function pageOf(el) { const s = el.closest("section[data-page]"); return s ? s.dataset.page : "status"; }
 window.addEventListener("hashchange", () => show(location.hash.slice(1)));
 
@@ -194,10 +266,7 @@ async function load() {
     $("rtuOverTcp").checked = c.rtuOverTcp;
     for (const f of fields) $(f).value = String(c[f]);
     setBaud(c.baudrate);
-    const cur = c.current;
-    $("cur-link").textContent = cur.link ? "up" : "down";
-    $("cur-source").textContent = { dhcp: "DHCP", static: "static configuration", none: "none yet" }[cur.source];
-    for (const f of ["ip", "subnet", "gateway", "dns"]) $("cur-" + f).textContent = cur[f];
+    showCurrent(c.current);
     $("cur-mac").textContent = c.mac;
     $("cur-rtu").textContent = c.baudrate + " Bd, 8" + "NEO"[c.parity] + c.stopBits;
     updateHint();

@@ -103,7 +103,7 @@ void sendSerial() {
         queueHeaders.shift();
         queueHeaders.unshift(myHeader);
         uint32_t delay = data.config.serialTimeout;
-        if (myHeader.requestType & SCAN_REQUEST) delay = SCAN_TIMEOUT;  // fixed timeout for scan requests
+        if (myHeader.requestType & BROADCAST_REQUEST) delay = BROADCAST_DELAY;  // no response, only a pause
         responseTimer.sleep(delay * 1000UL);
         serialState = WAITING;
       }
@@ -113,11 +113,11 @@ void sendSerial() {
         if (!responseTimer.isOver()) {
           return;
         }
-        if (myHeader.requestType & SCAN_REQUEST) {  // Only one attempt for scan request (we do not count attempts)
+        if (myHeader.requestType & BROADCAST_REQUEST) {  // one attempt, no response expected: done
           deleteRequest();
         } else if (myHeader.atts >= data.config.serialAttempts) {
           // send modbus error 0x0B (Gateway Target Device Failed to Respond) - usually means that target device (address) is not present
-          setSlaveStatus(queueData[0], SLAVE_ERROR_0B, true, false);
+          setSlaveStatus(queueData[0], SLAVE_ERROR_0B, true);
           uint8_t MBAP[] = { myHeader.tid[0],
                           myHeader.tid[1],
                           0x00,
@@ -131,7 +131,7 @@ void sendSerial() {
           sendResponse(MBAP, PDU, 5);
           data.errorCnt[ERROR_TIMEOUT]++;
         } else {
-          setSlaveStatus(queueData[0], SLAVE_ERROR_0B_QUEUE, true, false);
+          setSlaveStatus(queueData[0], SLAVE_ERROR_0B_QUEUE, true);
           data.errorCnt[ERROR_TIMEOUT]++;
         }                 // if (myHeader.atts >= MAX_RETRY)
         serialState = IDLE;
@@ -159,10 +159,10 @@ void recvSerial() {
   if (!modbus.rxFrameError() && ModbusCrc::check(serialIn, len) && serialState == WAITING
       && !queueHeaders.isEmpty() && serialIn[0] == queueData[0] && (serialIn[1] & 0x7F) == queueData[1]) {
     header_t myHeader = queueHeaders.first();
-    if ((serialIn[1] & 0x80) && (myHeader.requestType & SCAN_REQUEST) == false) {
-      setSlaveStatus(serialIn[0], SLAVE_ERROR_0X, true, false);
+    if (serialIn[1] & 0x80) {
+      setSlaveStatus(serialIn[0], SLAVE_ERROR_0X, true);
     } else {
-      setSlaveStatus(serialIn[0], SLAVE_OK, true, myHeader.requestType & SCAN_REQUEST);
+      setSlaveStatus(serialIn[0], SLAVE_OK, true);
     }
     uint8_t MBAP[] = {
       myHeader.tid[0],
