@@ -10,7 +10,6 @@
 
 #include "CircularBuffer.hpp"
 #include "ProjectSettings.h"
-#include "MicroTimer.hpp"
 #include "Net/Address.hpp"
 #include "Net/TcpServer.hpp"
 #include "RS485.hpp"

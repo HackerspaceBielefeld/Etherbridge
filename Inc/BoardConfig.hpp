@@ -218,10 +218,5 @@ static_assert(BusConfig::ahb == rcc::CFGR2::HPRE::E::Div1 && BusConfig::apb1 == 
 constexpr uint32_t kernelFrequency = PllConfig::sysFrequency;
 }
 
-// CMSIS view of the same timer for MicroTimer. Derived from MicroTimerConfig::tim
-// so both can never name different timers (CR1 is at offset 0 = timer base).
-static_assert(offsetof(TIM_TypeDef, CR1) == 0);
-TIM_TypeDef * const microTim = reinterpret_cast<TIM_TypeDef *>(MicroTimerConfig::tim::CR1::address);
-
 
 #endif /* BOARDCONFIG_HPP_ */

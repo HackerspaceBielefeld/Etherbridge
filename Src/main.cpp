@@ -30,6 +30,7 @@
 #include "ConfigStore.hpp"
 #include "Rng.hpp"
 #include "WebUi.hpp"
+#include "StatusLed.hpp"
 
 enum flow_t : uint8_t {
   DATA_TX,
@@ -67,7 +68,7 @@ uint8_t responseLen;                 // stores actual length of the response sho
 uint16_t queueDataSize;
 uint8_t queueHeadersSize;
 
-constexpr FastIo ledPin(BoardPins::Pin::LED);  // no storage, folded into each access
+constinit BoardStatusLed statusLed;
 
 
 uint8_t test = 0x55;
@@ -107,6 +108,7 @@ static void loadConfig(void)
 void setup(void)
 {
     BRD_init();
+    statusLed.poll(false, SysTick_GetMillis());     // on until an IP address is assigned
 
     loadConfig();
     startSerial();
@@ -133,7 +135,7 @@ int main(void)
 	    recvUdp();
 	    recvSerial();
 
-	    ledPin.set();
+	    statusLed.poll(!net.ipConfig().ip.isZero(), SysTick_GetMillis());
 	}
 }
 

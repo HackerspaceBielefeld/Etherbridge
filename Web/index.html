@@ -12,32 +12,57 @@ body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sa
 header { background:#1d2733; color:#fff; padding:14px 20px; }
 header h1 { margin:0; font-size:18px; font-weight:600; }
 header span { color:#aab4c0; font-size:13px; }
-main { max-width:640px; margin:20px auto; padding:0 16px 40px; }
+.layout { display:flex; gap:20px; max-width:880px; margin:20px auto; padding:0 16px 40px; align-items:flex-start; }
+nav { flex:0 0 190px; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px; position:sticky; top:20px; }
+nav a { display:block; padding:8px 12px; border-radius:5px; color:var(--fg); text-decoration:none; }
+nav a:hover { background:var(--bg); }
+nav a.active { background:var(--accent); color:#fff; }
+nav a.bad::after { content:" \25CF"; color:var(--err); }
+nav a.active.bad::after { color:#fff; }
+main { flex:1; min-width:0; }
 section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px 18px; margin-bottom:16px; }
+section[hidden], .savebar[hidden] { display:none; }
 h2 { margin:0 0 12px; font-size:16px; }
 .row { display:grid; grid-template-columns: 200px 1fr; gap:6px 12px; align-items:center; margin:8px 0; }
 .row label { color:var(--muted); }
-input[type=text], input[type=number], select { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:5px; font:inherit; }
-input.bad { border-color:var(--err); background:#fdecea; }
+input[type=text], input[type=number], select { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:5px; font:inherit; background:#fff; }
+input.bad, select.bad { border-color:var(--err); background:#fdecea; }
 .inline { display:flex; gap:8px; }
-.inline input { flex:1; }
+.inline > * { flex:1; min-width:0; }
+.inline > button { flex:0 0 auto; }
 button { font:inherit; padding:7px 14px; border-radius:5px; border:1px solid var(--line); background:#fff; cursor:pointer; }
 button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
 button:disabled { opacity:.6; cursor:default; }
 .hint { color:var(--muted); font-size:13px; margin:4px 0 0; }
 .status { display:grid; grid-template-columns: 200px 1fr; gap:4px 12px; font-size:14px; }
 .status div:nth-child(odd) { color:var(--muted); }
+.savebar { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+#dirty { color:var(--muted); font-size:13px; }
 #msg { margin:12px 0 0; min-height:1.4em; }
 #msg.err { color:var(--err); }
 #msg.ok { color:var(--ok); }
-@media (max-width: 520px) { .row, .status { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .layout { flex-direction:column; gap:12px; }
+  nav { position:static; width:100%; flex:none; display:flex; flex-wrap:wrap; }
+  nav a { flex:1 1 auto; text-align:center; }
+  main { width:100%; }
+  .row, .status { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
 <header><h1>Etherbridge</h1><span>Modbus TCP/UDP &harr; Modbus RTU Gateway</span></header>
+<div class="layout">
+<nav id="nav">
+  <a href="#status" data-page="status">Status</a>
+  <a href="#network" data-page="network">Network</a>
+  <a href="#tcp" data-page="tcp">Modbus TCP/UDP</a>
+  <a href="#rtu" data-page="rtu">Modbus RTU</a>
+</nav>
+
 <main>
-<section>
-  <h2>Current state</h2>
+<section data-page="status">
+  <h2>Status</h2>
   <div class="status">
     <div>Link</div><div id="cur-link">&ndash;</div>
     <div>Address from</div><div id="cur-source">&ndash;</div>
@@ -45,11 +70,13 @@ button:disabled { opacity:.6; cursor:default; }
     <div>Subnet mask</div><div id="cur-subnet">&ndash;</div>
     <div>Gateway</div><div id="cur-gateway">&ndash;</div>
     <div>DNS server</div><div id="cur-dns">&ndash;</div>
+    <div>MAC address</div><div id="cur-mac">&ndash;</div>
+    <div>RS485</div><div id="cur-rtu">&ndash;</div>
   </div>
 </section>
 
 <form id="form" autocomplete="off">
-<section>
+<section data-page="network" hidden>
   <h2>Network</h2>
   <div class="row"><label for="dhcp">DHCP</label><div><input type="checkbox" id="dhcp"> Obtain an address automatically</div></div>
   <p class="hint" id="static-hint"></p>
@@ -62,7 +89,7 @@ button:disabled { opacity:.6; cursor:default; }
   <p class="hint">A random MAC address is locally administered (02:xx:xx:xx:xx:xx).</p>
 </section>
 
-<section>
+<section data-page="tcp" hidden>
   <h2>Modbus TCP/UDP</h2>
   <div class="row"><label for="tcpPort">TCP port</label><input type="number" id="tcpPort" min="1" max="65535"></div>
   <div class="row"><label for="udpPort">UDP port</label><input type="number" id="udpPort" min="1" max="65535"></div>
@@ -71,13 +98,17 @@ button:disabled { opacity:.6; cursor:default; }
   <p class="hint">Connections idle for longer than this may be closed to make room for new clients.</p>
 </section>
 
-<section>
+<section data-page="rtu" hidden>
   <h2>Modbus RTU (RS485)</h2>
-  <div class="row"><label for="baudrate">Baud rate</label><input type="number" id="baudrate" list="baudrates" min="1"></div>
-  <datalist id="baudrates">
-    <option value="1200"><option value="2400"><option value="4800"><option value="9600"><option value="19200">
-    <option value="38400"><option value="57600"><option value="115200"><option value="230400">
-  </datalist>
+  <div class="row"><label for="baudSelect">Baud rate</label>
+    <div class="inline">
+      <select id="baudSelect">
+        <option>1200</option><option>2400</option><option>4800</option><option>9600</option><option>19200</option>
+        <option>38400</option><option>57600</option><option>115200</option><option>230400</option>
+        <option value="other">Other&hellip;</option>
+      </select>
+      <input type="number" id="baudrate" min="1" placeholder="bit/s" hidden>
+    </div></div>
   <div class="row"><label for="parity">Parity</label>
     <select id="parity"><option value="0">None</option><option value="1">Even</option><option value="2">Odd</option></select></div>
   <div class="row"><label for="stopBits">Stop bits</label>
@@ -89,18 +120,64 @@ button:disabled { opacity:.6; cursor:default; }
   <p class="hint">The response timeout starts when the request has been sent. The delay is the pause on the bus after each received frame before the next request.</p>
 </section>
 
-<button type="submit" class="primary" id="save" disabled>Save and restart</button>
-<p id="msg"></p>
+<section class="savebar" id="savebar" hidden>
+  <button type="submit" class="primary" id="save" disabled>Save and restart</button>
+  <span id="dirty"></span>
+  <p id="msg"></p>
+</section>
 </form>
 </main>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
+// Form fields sent as they are; baudrate is handled separately (dropdown + free input).
 const fields = ["ip", "subnet", "gateway", "dns", "mac", "tcpPort", "udpPort", "tcpTimeout",
-                "baudrate", "parity", "stopBits", "responseTimeout", "attempts", "frameDelay"];
+                "parity", "stopBits", "responseTimeout", "attempts", "frameDelay"];
+const pages = ["status", "network", "tcp", "rtu"];
 let loaded = null;
 
 function message(text, cls) { const m = $("msg"); m.textContent = text; m.className = cls || ""; }
+
+// ---- side menu ----
+function show(page) {
+  if (!pages.includes(page)) page = "status";
+  for (const s of document.querySelectorAll("section[data-page]")) s.hidden = s.dataset.page !== page;
+  for (const a of $("nav").querySelectorAll("a")) a.classList.toggle("active", a.dataset.page === page);
+  $("savebar").hidden = page === "status";
+}
+function pageOf(el) { const s = el.closest("section[data-page]"); return s ? s.dataset.page : "status"; }
+window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+
+// ---- baud rate ----
+function baudOptions() { return Array.from($("baudSelect").options, o => o.value).filter(v => v !== "other"); }
+function setBaud(value) {
+  const v = String(value);
+  const standard = baudOptions().includes(v);
+  $("baudSelect").value = standard ? v : "other";
+  $("baudrate").value = v;
+  $("baudrate").hidden = standard;
+}
+function baudValue() {
+  return $("baudSelect").value === "other" ? $("baudrate").value.trim() : $("baudSelect").value;
+}
+function baudField() { return $("baudSelect").value === "other" ? $("baudrate") : $("baudSelect"); }
+$("baudSelect").addEventListener("change", () => {
+  const other = $("baudSelect").value === "other";
+  $("baudrate").hidden = !other;
+  if (other) $("baudrate").focus();
+});
+
+// ---- unsaved changes ----
+function snapshot() {
+  const s = { dhcp: $("dhcp").checked, rtuOverTcp: $("rtuOverTcp").checked, baudrate: baudValue() };
+  for (const f of fields) s[f] = $(f).value.trim();
+  return JSON.stringify(s);
+}
+let saved = "";
+function updateDirty() { $("dirty").textContent = loaded && snapshot() !== saved ? "Unsaved changes" : ""; }
+$("form").addEventListener("input", updateDirty);
+$("form").addEventListener("change", updateDirty);
 
 function updateHint() {
   $("static-hint").textContent = $("dhcp").checked
@@ -116,11 +193,16 @@ async function load() {
     $("dhcp").checked = c.dhcp;
     $("rtuOverTcp").checked = c.rtuOverTcp;
     for (const f of fields) $(f).value = String(c[f]);
+    setBaud(c.baudrate);
     const cur = c.current;
     $("cur-link").textContent = cur.link ? "up" : "down";
     $("cur-source").textContent = { dhcp: "DHCP", static: "static configuration", none: "none yet" }[cur.source];
     for (const f of ["ip", "subnet", "gateway", "dns"]) $("cur-" + f).textContent = cur[f];
+    $("cur-mac").textContent = c.mac;
+    $("cur-rtu").textContent = c.baudrate + " Bd, 8" + "NEO"[c.parity] + c.stopBits;
     updateHint();
+    saved = snapshot();
+    updateDirty();
     $("save").disabled = false;
   } catch (e) {
     message("Could not load the configuration.", "err");
@@ -133,22 +215,39 @@ $("random-mac").addEventListener("click", () => {
   const b = crypto.getRandomValues(new Uint8Array(6));
   b[0] = (b[0] & 0xfc) | 0x02;            // unicast, locally administered
   $("mac").value = Array.from(b, x => x.toString(16).padStart(2, "0")).join(":");
+  updateDirty();
 });
+
+function clearErrors() {
+  for (const el of document.querySelectorAll(".bad")) el.classList.remove("bad");
+}
+
+function markError(field) {
+  const el = field === "baudrate" ? baudField() : $(field);
+  if (!el) return;
+  el.classList.add("bad");
+  const page = pageOf(el);
+  $("nav").querySelector('a[data-page="' + page + '"]').classList.add("bad");
+  location.hash = page;                  // shows the page with the faulty field
+  show(page);
+  el.focus();
+}
 
 $("form").addEventListener("submit", async ev => {
   ev.preventDefault();
-  for (const f of fields) $(f).classList.remove("bad");
+  clearErrors();
   const body = new URLSearchParams();
   body.set("dhcp", $("dhcp").checked ? "1" : "0");
   body.set("rtuOverTcp", $("rtuOverTcp").checked ? "1" : "0");
   for (const f of fields) body.set(f, $(f).value.trim());
+  body.set("baudrate", baudValue());
   $("save").disabled = true;
   message("Saving …");
   try {
     const r = await fetch("/api/config", { method: "POST", body });
     const res = await r.json();
     if (!res.ok) {
-      if ($(res.field)) { $(res.field).classList.add("bad"); $(res.field).focus(); }
+      markError(res.field);
       message(res.error, "err");
       $("save").disabled = false;
       return;
@@ -158,10 +257,12 @@ $("form").addEventListener("submit", async ev => {
     $("save").disabled = false;
     return;
   }
+  saved = snapshot();
+  updateDirty();
   const dhcp = $("dhcp").checked, ip = $("ip").value.trim();
   if (!dhcp && ip !== loaded.current.ip) {
     message("Saved. The device restarts and will be reachable at " + ip + ".", "ok");
-    setTimeout(() => { location.href = "http://" + ip + "/"; }, 5000);
+    setTimeout(() => { location.href = "http://" + ip + "/" + location.hash; }, 5000);
   } else {
     message("Saved. The device restarts …" + (dhcp && $("mac").value !== loaded.mac
       ? " With a new MAC address the DHCP server may assign a different IP address." : ""), "ok");
@@ -169,6 +270,7 @@ $("form").addEventListener("submit", async ev => {
   }
 });
 
+show(location.hash.slice(1));
 load();
 </script>
 </body>

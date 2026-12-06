@@ -286,7 +286,7 @@ uint8_t checkRequest(uint8_t inBuffer[], uint16_t msgLength, const Net::Ip4 & re
 }
 
 void setSlaveStatus(const uint8_t slave, uint8_t status, const bool value, const bool isScan) {
-  if (slave >= MAX_SLAVES || status > SLAVE_ERROR_0B_QUEUE) return;  // error
+  if (slave > MAX_SLAVES || status > SLAVE_ERROR_0B_QUEUE) return;  // reserved address (248..255) or invalid status
   if (value == 0) {
     slaveStatus[status][slave / 8] &= ~masks[slave & 7];
   } else {
@@ -299,7 +299,7 @@ void setSlaveStatus(const uint8_t slave, uint8_t status, const bool value, const
 }
 
 bool getSlaveStatus(const uint8_t slave, const uint8_t status) {
-  if (slave >= MAX_SLAVES) return false;  // error
+  if (slave > MAX_SLAVES || status > SLAVE_ERROR_0B_QUEUE) return false;  // reserved address (248..255) or invalid status
   return (slaveStatus[status][slave / 8] & masks[slave & 7]) > 0;
 }
 

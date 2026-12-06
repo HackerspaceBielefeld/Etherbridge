@@ -13,13 +13,15 @@
 #include "crc.hpp"
 #include "RS485.hpp"
 #include "BoardConfig.hpp"
+#include "MicroTimer.hpp"
+#include "StatusLed.hpp"
 
 namespace
 {
 uint8_t txBuffer[MODBUS_SIZE];          // request incl. CRC, read by the USART interrupt while sending
 
-MicroTimer responseTimer(microTim);     // response timeout, started when the request has left
-MicroTimer turnaroundTimer(microTim);   // data.config.frameDelay after a received frame
+constinit MicroTimer responseTimer;     // response timeout, started when the request has left
+constinit MicroTimer turnaroundTimer;   // data.config.frameDelay after a received frame
 }
 
 /* *******************************************************************
@@ -83,6 +85,7 @@ void sendSerial() {
         }
         ModbusCrc::append(txBuffer, len);
         if (modbus.send(txBuffer, len + 2u) == SUCCESS) {
+          statusLed.traffic();
           serialState = DELAY;
         }
       }
@@ -146,6 +149,7 @@ void recvSerial() {
     return;
   }
   const uint8_t * serialIn = modbus.getRxBuffer();
+  statusLed.traffic();  // every frame on the bus, also foreign or faulty ones
   turnaroundTimer.sleep(data.config.frameDelay * 1000UL);  // delay next serial write
 
   // Checks: 1) no character error, CRC; 2) a response is expected; 3) address and function code
