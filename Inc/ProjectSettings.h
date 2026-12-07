@@ -16,7 +16,7 @@
 // with every release: major.minor.patch, each 0..255.
 const uint8_t FIRMWARE_VERSION_MAJOR = 1;
 const uint8_t FIRMWARE_VERSION_MINOR = 0;
-const uint8_t FIRMWARE_VERSION_PATCH = 2;
+const uint8_t FIRMWARE_VERSION_PATCH = 0;
 const uint16_t HARDWARE_ID = 1;              // board revision the firmware is built for; an update for another one is refused
 
 /****** Firmware update (Ota.hpp) ******/

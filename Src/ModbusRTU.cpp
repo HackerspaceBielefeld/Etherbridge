@@ -26,7 +26,7 @@ enum state_t : uint8_t {
   DELAY,    // request is being sent
   WAITING   // response timeout running
 };
-uint8_t serialState = IDLE;
+state_t serialState = IDLE;
 
 uint8_t txBuffer[MODBUS_SIZE];          // request incl. CRC, read by the USART interrupt while sending
 

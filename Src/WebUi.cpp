@@ -35,9 +35,12 @@ namespace
 
 int hexDigit(char c)
 {
-    if(c >= '0' && c <= '9') return c - '0';
-    if(c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if(c >= 'A' && c <= 'F') return c - 'A' + 10;
+    unsigned d = (unsigned char)c - '0';
+    if (d <= 9u) return (int)d;
+
+    d = ((unsigned char)c | 0x20u) - 'a';   // 'A'..'F' -> 'a'..'f'
+    if (d <= 5u) return (int)d + 10;
+
     return -1;
 }
 
